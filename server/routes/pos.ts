@@ -518,4 +518,228 @@ router.get('/mobile-scanner/poll/:sessionId', (req: Request, res: Response) => {
   res.json({ events: fresh, serverTime: Date.now() });
 });
 
+// 5. SPOT STOCK-IN: Create new product & variant with stock on-the-fly during POS billing
+router.post('/quick-item-and-stock', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const {
+      name,
+      category_id,
+      brand = 'Aavni',
+      design_code,
+      fabric,
+      hsn_code = '6204',
+      gst_rate = 5.0,
+      supplier_id,
+      size = 'Free Size',
+      color = 'Multi',
+      purchase_cost = 0,
+      selling_price,
+      mrp,
+      stock_quantity = 1,
+      barcode: customBarcode
+    } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Product name is required' });
+    }
+    const sellPrice = Number(selling_price);
+    if (!sellPrice || sellPrice <= 0) {
+      return res.status(400).json({ error: 'Valid selling price is required' });
+    }
+
+    const totalStock = Math.max(1, parseInt(stock_quantity, 10) || 1);
+    const costPrice = Math.max(0, Number(purchase_cost) || 0);
+    const mrpPrice = mrp ? Math.max(sellPrice, Number(mrp)) : sellPrice;
+
+    const resultVariant = await withTransaction(async (tx) => {
+      // 1. Resolve Design Code
+      const cleanDesign = (design_code && design_code.trim())
+        ? design_code.trim().toUpperCase()
+        : `AAV-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      // 2. Check if product with this design code already exists
+      let product = (await tx.execute({
+        sql: 'SELECT id, name, design_code, category_id, brand, fabric, hsn_code, gst_rate FROM products WHERE UPPER(design_code) = ? LIMIT 1',
+        args: [cleanDesign]
+      })).rows[0] as any;
+
+      let productId: number;
+      if (product) {
+        productId = product.id;
+      } else {
+        const prodInfo = await tx.execute({
+          sql: `INSERT INTO products (
+                  name, category_id, brand, design_code, description, fabric, hsn_code, gst_rate, supplier_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [
+            name.trim(),
+            category_id || null,
+            brand.trim() || 'Aavni',
+            cleanDesign,
+            'Spot Stock-In during billing',
+            fabric ? fabric.trim() : 'Ethnic Fabric',
+            hsn_code || '6204',
+            Number(gst_rate) || 5.0,
+            supplier_id || null
+          ]
+        });
+        productId = Number(prodInfo.lastInsertRowid);
+      }
+
+      // 3. Generate unique Barcode & SKU
+      let finalBarcode = customBarcode ? customBarcode.trim() : '';
+      if (!finalBarcode) {
+        // Generate a collision-free 12-digit numeric barcode
+        let isUnique = false;
+        let attempts = 0;
+        while (!isUnique && attempts < 10) {
+          attempts++;
+          const candidate = `890${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
+          const existing = (await tx.execute({
+            sql: 'SELECT id FROM product_variants WHERE barcode = ?',
+            args: [candidate]
+          })).rows[0];
+          if (!existing) {
+            finalBarcode = candidate;
+            isUnique = true;
+          }
+        }
+        if (!finalBarcode) finalBarcode = `BC-${Date.now()}`;
+      } else {
+        // If custom barcode provided, check if it already exists
+        const existing = (await tx.execute({
+          sql: 'SELECT id FROM product_variants WHERE barcode = ?',
+          args: [finalBarcode]
+        })).rows[0];
+        if (existing) {
+          throw new Error(`Barcode "${finalBarcode}" is already assigned to another item in the system`);
+        }
+      }
+
+      // Generate clean SKU
+      const cleanSize = (size || 'FS').toString().trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const cleanColor = (color || 'STD').toString().trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      let baseSku = `${cleanDesign.replace(/[^A-Z0-9]/g, '')}-${cleanSize}-${cleanColor}`;
+      let finalSku = baseSku;
+      let skuExists = (await tx.execute({
+        sql: 'SELECT id FROM product_variants WHERE sku = ?',
+        args: [finalSku]
+      })).rows[0];
+      if (skuExists) {
+        finalSku = `${baseSku}-${Math.floor(10 + Math.random() * 90)}`;
+      }
+
+      // 4. Insert Variant
+      const varInfo = await tx.execute({
+        sql: `INSERT INTO product_variants (
+                product_id, sku, barcode, size, color, purchase_cost, selling_price, mrp, stock_quantity, reorder_threshold
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 3)`,
+        args: [
+          productId,
+          finalSku,
+          finalBarcode,
+          (size || 'Free Size').trim(),
+          (color || 'Multi').trim(),
+          costPrice,
+          sellPrice,
+          mrpPrice,
+          totalStock
+        ]
+      });
+      const variantId = Number(varInfo.lastInsertRowid);
+
+      // 5. Record Stock Movement Audit
+      await tx.execute({
+        sql: `INSERT INTO stock_movements (
+                variant_id, movement_type, quantity_change, previous_stock, new_stock, reference_id, reason, user_id
+              ) VALUES (?, 'PURCHASE', ?, 0, ?, 'SPOT_STOCK_IN', 'Spot Stock-In during POS Billing', ?)`,
+        args: [variantId, totalStock, totalStock, req.user!.id]
+      });
+
+      // 6. Fetch complete variant data with product & category names
+      const completeVariant = (await tx.execute({
+        sql: `SELECT v.*, 
+                p.name as product_name, p.brand, p.design_code, p.fabric, p.hsn_code, p.gst_rate,
+                c.name as category_name
+              FROM product_variants v
+              JOIN products p ON v.product_id = p.id
+              LEFT JOIN categories c ON p.category_id = c.id
+              WHERE v.id = ?`,
+        args: [variantId]
+      })).rows[0] as any;
+
+      return completeVariant;
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Product & Stock registered successfully',
+      variant: resultVariant
+    });
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// 6. SPOT TOP-UP: Rapidly increment stock for an existing item right from POS counter
+router.post('/quick-stock-topup', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const { variant_id, quantity, purchase_cost } = req.body;
+    const variantId = Number(variant_id);
+    const addQty = parseInt(quantity, 10);
+
+    if (!variantId || !addQty || addQty <= 0) {
+      return res.status(400).json({ error: 'Valid variant_id and positive quantity are required' });
+    }
+
+    const updatedVariant = await withTransaction(async (tx) => {
+      const v = (await tx.execute({
+        sql: 'SELECT stock_quantity, purchase_cost FROM product_variants WHERE id = ?',
+        args: [variantId]
+      })).rows[0] as any;
+
+      if (!v) throw new Error('Variant not found');
+
+      const prevStock = v.stock_quantity;
+      const nextStock = prevStock + addQty;
+      const newCost = (purchase_cost !== undefined && Number(purchase_cost) > 0)
+        ? Number(purchase_cost)
+        : v.purchase_cost;
+
+      await tx.execute({
+        sql: 'UPDATE product_variants SET stock_quantity = ?, purchase_cost = ? WHERE id = ?',
+        args: [nextStock, newCost, variantId]
+      });
+
+      await tx.execute({
+        sql: `INSERT INTO stock_movements (
+                variant_id, movement_type, quantity_change, previous_stock, new_stock, reference_id, reason, user_id
+              ) VALUES (?, 'PURCHASE', ?, ?, ?, 'SPOT_TOPUP', 'Counter Stock Inward during POS billing', ?)`,
+        args: [variantId, addQty, prevStock, nextStock, req.user!.id]
+      });
+
+      const complete = (await tx.execute({
+        sql: `SELECT v.*, 
+                p.name as product_name, p.brand, p.design_code, p.fabric, p.hsn_code, p.gst_rate,
+                c.name as category_name
+              FROM product_variants v
+              JOIN products p ON v.product_id = p.id
+              LEFT JOIN categories c ON p.category_id = c.id
+              WHERE v.id = ?`,
+        args: [variantId]
+      })).rows[0] as any;
+
+      return complete;
+    });
+
+    res.json({
+      success: true,
+      message: `Stock increased by +${addQty} units`,
+      variant: updatedVariant
+    });
+  } catch (error: any) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
 export default router;

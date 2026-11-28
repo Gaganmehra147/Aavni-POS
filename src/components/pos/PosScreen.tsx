@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ProductVariant, Customer, CartItem, StoreSettings } from '../../types';
+import { ProductVariant, Customer, CartItem, StoreSettings, Category, Supplier } from '../../types';
 import { api } from '../../lib/api';
 import { formatINR } from '../../lib/currency';
 import { useAuth } from '../../context/AuthContext';
 import { PaymentModal } from './PaymentModal';
 import { HoldCartModal } from './HoldCartModal';
 import { MobileScannerModal } from './MobileScannerModal';
+import { QuickItemModal } from './QuickItemModal';
+import { StockTopupModal } from './StockTopupModal';
 import {
   Barcode,
   Search,
@@ -22,6 +24,7 @@ import {
   RotateCcw,
   Smartphone,
   Tag,
+  PackagePlus,
   X
 } from 'lucide-react';
 
@@ -50,11 +53,18 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
   const [newCustName, setNewCustName] = useState('');
   const [newCustPhone, setNewCustPhone] = useState('');
 
+  // Categories and Suppliers for Spot Stock-In
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+
   // Modals & Held Carts
   const [heldCarts, setHeldCarts] = useState<any[]>([]);
   const [showHeldModal, setShowHeldModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showMobileScanner, setShowMobileScanner] = useState(false);
+  const [showQuickItemModal, setShowQuickItemModal] = useState(false);
+  const [quickItemInitialBarcode, setQuickItemInitialBarcode] = useState('');
+  const [topupVariant, setTopupVariant] = useState<ProductVariant | null>(null);
   const [activeHeldId, setActiveHeldId] = useState<number | null>(null);
 
   // Success dialog after sale
@@ -77,7 +87,21 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
   useEffect(() => {
     focusScanner();
     loadHeldCarts();
+    loadMeta();
   }, []);
+
+  const loadMeta = async () => {
+    try {
+      const [cRes, sRes] = await Promise.all([
+        api.get<{ categories: Category[] }>('/products/categories'),
+        api.get<{ suppliers: Supplier[] }>('/purchases/suppliers')
+      ]);
+      setCategories(cRes.categories || []);
+      setSuppliers(sRes.suppliers || []);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   const loadHeldCarts = async () => {
     try {
@@ -88,7 +112,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
     }
   };
 
-  // Keyboard shortcut listener: F2 for checkout
+  // Keyboard shortcut listener: F2 for checkout, F4 for Quick Add Item
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F2') {
@@ -96,6 +120,10 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
         if (cartItems.length > 0) {
           setShowPaymentModal(true);
         }
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        setQuickItemInitialBarcode('');
+        setShowQuickItemModal(true);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -151,10 +179,20 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
         setShowStyleModal(true);
         setBarcodeInput('');
       } else {
-        alert(`Barcode or Style Code "${clean}" not found in catalog.`);
+        if (confirm(`Barcode ya Style Code "${clean}" सॉफ्टवेयर में नहीं मिला।\n\nक्या आप इसे "नया माल (Quick Add)" बनाकर अभी स्टॉक में चढ़ाना और बिल में जोड़ना चाहते हैं?`)) {
+          setQuickItemInitialBarcode(clean);
+          setShowQuickItemModal(true);
+          setBarcodeInput('');
+        }
       }
     } catch (err: any) {
-      alert(`Scan / Look Up Error: ${err.message || 'Variant not found'}`);
+      if (confirm(`"${clean}" कैटलॉग में नहीं मिला।\n\nक्या आप इसे "नया माल (Quick Add)" बनाकर अभी स्टॉक में चढ़ाना चाहते हैं?`)) {
+        setQuickItemInitialBarcode(clean);
+        setShowQuickItemModal(true);
+        setBarcodeInput('');
+      } else {
+        alert(`Scan / Look Up Error: ${err.message || 'Variant not found'}`);
+      }
     }
     focusScanner();
   };
@@ -203,7 +241,64 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
     }
   };
 
+  const handleQuickItemSuccess = (variant: ProductVariant) => {
+    setShowQuickItemModal(false);
+    setQuickItemInitialBarcode('');
+    addVariantToCart(variant);
+    flashStyleNotification(`Added: ${variant.product_name} (${variant.size}) - Stock: ${variant.stock_quantity} pcs`);
+    focusScanner();
+  };
+
+  const handleTopupSuccess = (updatedVariant: ProductVariant, addedQty: number) => {
+    setTopupVariant(null);
+    setCartItems((prev) => {
+      const idx = prev.findIndex((it) => it.variant_id === updatedVariant.id);
+      if (idx > -1) {
+        const next = [...prev];
+        next[idx] = {
+          ...next[idx],
+          available_stock: updatedVariant.stock_quantity,
+          quantity: next[idx].quantity + 1
+        };
+        return next;
+      } else {
+        return [
+          {
+            variant_id: updatedVariant.id,
+            product_id: updatedVariant.product_id,
+            product_name: updatedVariant.product_name || 'Ethnic Garment',
+            design_code: updatedVariant.design_code || 'AAV-00',
+            size: updatedVariant.size,
+            color: updatedVariant.color,
+            sku: updatedVariant.sku,
+            barcode: updatedVariant.barcode,
+            hsn_code: updatedVariant.hsn_code || '6204',
+            available_stock: updatedVariant.stock_quantity,
+            quantity: 1,
+            unit_price: updatedVariant.selling_price,
+            selling_price: updatedVariant.selling_price,
+            mrp: updatedVariant.mrp,
+            purchase_cost: updatedVariant.purchase_cost,
+            discount_type: 'flat',
+            discount_value: 0,
+            discount_amount: 0,
+            gst_rate: updatedVariant.gst_rate || 5.0
+          },
+          ...prev
+        ];
+      }
+    });
+    flashStyleNotification(`Stock top-up (+${addedQty}): ${updatedVariant.product_name} (${updatedVariant.size})`);
+    focusScanner();
+  };
+
   const addVariantToCart = (variant: ProductVariant) => {
+    // If out of stock and negative stock not allowed, prompt for instant top-up
+    if (variant.stock_quantity <= 0 && !settings?.allow_negative_stock) {
+      setTopupVariant(variant);
+      return;
+    }
+
     setCartItems((prev) => {
       const existingIndex = prev.findIndex((item) => item.variant_id === variant.id);
       if (existingIndex > -1) {
@@ -211,6 +306,10 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
         const updated = [...prev];
         const item = updated[existingIndex];
         const nextQty = item.quantity + 1;
+        if (nextQty > item.available_stock && !settings?.allow_negative_stock) {
+          setTopupVariant(variant);
+          return prev;
+        }
         updated[existingIndex] = {
           ...item,
           quantity: nextQty
@@ -585,6 +684,20 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
               </div>
             )}
           </div>
+
+          {/* Quick Add Item & Instant Stock Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setQuickItemInitialBarcode('');
+              setShowQuickItemModal(true);
+            }}
+            className="px-3.5 py-2 bg-[#681C32] hover:bg-[#451222] text-white rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow-xs transition-colors cursor-pointer shrink-0"
+            title="Naya maal turant software me chadhaayein aur bill me jodein (F4)"
+          >
+            <PackagePlus className="w-4 h-4 text-amber-300" />
+            <span>+ Naya Maal (F4)</span>
+          </button>
         </div>
 
         {/* Central Cart Table */}
@@ -598,9 +711,22 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
               <p className="text-xs text-[#776C70] max-w-sm mt-1">
                 Scan barcode tags with the USB handheld scanner or search products to begin ringing up customer purchases.
               </p>
-              <div className="mt-4 flex items-center space-x-3 text-xs text-[#681C32] bg-[#F6EBF0] px-3 py-1.5 rounded-lg border border-[#E9DFE2]">
-                <Sparkles className="w-4 h-4" />
-                <span>Shortcut: Press <strong>F2</strong> to Checkout</span>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs">
+                <div className="flex items-center space-x-1.5 text-[#681C32] bg-[#F6EBF0] px-3 py-1.5 rounded-lg border border-[#E9DFE2]">
+                  <Sparkles className="w-4 h-4" />
+                  <span>Shortcut: Press <strong>F2</strong> to Checkout</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickItemInitialBarcode('');
+                    setShowQuickItemModal(true);
+                  }}
+                  className="flex items-center space-x-1.5 text-stone-900 bg-amber-400 hover:bg-amber-500 font-bold px-3 py-1.5 rounded-lg shadow-xs cursor-pointer transition-colors"
+                >
+                  <PackagePlus className="w-4 h-4" />
+                  <span>+ Naya Maal (F4) - Jo stock me nahi hai</span>
+                </button>
               </div>
             </div>
           ) : (
@@ -631,10 +757,34 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
                             <span>•</span>
                             <span className="font-mono text-[10px]">{item.barcode}</span>
                             {item.available_stock !== undefined && (
-                              <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                              <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded inline-flex items-center gap-1 ${
                                 item.available_stock > 0 ? 'bg-green-50 text-[#28794B]' : 'bg-red-50 text-[#B42332]'
                               }`}>
-                                Avail: {item.available_stock}
+                                <span>Avail: {item.available_stock}</span>
+                                {item.available_stock <= 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setTopupVariant({
+                                        id: item.variant_id,
+                                        product_id: item.product_id || 0,
+                                        product_name: item.product_name,
+                                        design_code: item.design_code,
+                                        size: item.size,
+                                        color: item.color,
+                                        sku: item.sku,
+                                        barcode: item.barcode,
+                                        purchase_cost: item.purchase_cost || 0,
+                                        selling_price: item.unit_price,
+                                        stock_quantity: item.available_stock
+                                      } as any);
+                                    }}
+                                    className="ml-1 px-1.5 py-0.5 bg-amber-500 hover:bg-amber-600 text-stone-950 rounded text-[9px] font-extrabold cursor-pointer"
+                                    title="Stock top-up / स्टॉक चढ़ाएं"
+                                  >
+                                    + Stock
+                                  </button>
+                                )}
                               </span>
                             )}
                           </div>
@@ -1135,6 +1285,33 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
         onBarcodeScanned={(code) => processBarcodeScan(code)}
         sessionId="counter-1"
       />
+
+      {/* Spot Stock-In: Quick Add Item & Stock Modal */}
+      {showQuickItemModal && (
+        <QuickItemModal
+          categories={categories}
+          suppliers={suppliers}
+          initialBarcode={quickItemInitialBarcode}
+          onClose={() => {
+            setShowQuickItemModal(false);
+            setQuickItemInitialBarcode('');
+            focusScanner();
+          }}
+          onSuccess={handleQuickItemSuccess}
+        />
+      )}
+
+      {/* Spot Top-Up: Instant Stock Addition Modal */}
+      {topupVariant && (
+        <StockTopupModal
+          variant={topupVariant}
+          onClose={() => {
+            setTopupVariant(null);
+            focusScanner();
+          }}
+          onSuccess={handleTopupSuccess}
+        />
+      )}
     </div>
   );
 };
