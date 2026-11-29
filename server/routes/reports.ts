@@ -4,32 +4,59 @@ import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
 
-// Dashboard Summary & Analytics
+/**
+ * Universal Date Range Resolver (IST: UTC + 5:30)
+ * Ensures dates are perfectly aligned with Indian Standard Time regardless of server timezone.
+ */
+export function getReportDateRange(range?: string, start_date?: any, end_date?: any) {
+  const now = new Date();
+  const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+  const istNow = new Date(utcMs + (5.5 * 3600000));
+
+  const toYMD = (d: Date) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const todayStr = toYMD(istNow);
+
+  if (range === 'yesterday') {
+    const yest = new Date(istNow);
+    yest.setDate(yest.getDate() - 1);
+    const yestStr = toYMD(yest);
+    return { startDate: yestStr, endDate: yestStr, label: 'Yesterday', rangeKey: 'yesterday' };
+  } else if (range === 'week') {
+    const weekStart = new Date(istNow);
+    weekStart.setDate(weekStart.getDate() - 6);
+    return { startDate: toYMD(weekStart), endDate: todayStr, label: 'This Week (Last 7 Days)', rangeKey: 'week' };
+  } else if (range === 'month') {
+    const monthStart = `${istNow.getFullYear()}-${String(istNow.getMonth() + 1).padStart(2, '0')}-01`;
+    return { startDate: monthStart, endDate: todayStr, label: 'This Month', rangeKey: 'month' };
+  } else if (range === 'custom' && start_date && end_date) {
+    return { startDate: String(start_date).trim(), endDate: String(end_date).trim(), label: 'Custom Range', rangeKey: 'custom' };
+  } else {
+    // Default: 'today'
+    return { startDate: todayStr, endDate: todayStr, label: 'Today', rangeKey: 'today' };
+  }
+}
+
+// 1. Dashboard Summary & Analytics
 router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
   try {
     const { range = 'today', start_date, end_date } = req.query;
+    const { startDate, endDate, label, rangeKey } = getReportDateRange(range as string, start_date, end_date);
 
-    let dateCondition = `date(i.invoice_date) = date('now', 'localtime')`;
-    let returnDateCondition = `date(r.return_date) = date('now', 'localtime')`;
-    let expenseDateCondition = `e.expense_date = date('now', 'localtime')`;
-
-    if (range === 'yesterday') {
-      dateCondition = `date(i.invoice_date) = date('now', 'localtime', '-1 day')`;
-      returnDateCondition = `date(r.return_date) = date('now', 'localtime', '-1 day')`;
-      expenseDateCondition = `e.expense_date = date('now', 'localtime', '-1 day')`;
-    } else if (range === 'week') {
-      dateCondition = `date(i.invoice_date) >= date('now', 'localtime', '-7 days')`;
-      returnDateCondition = `date(r.return_date) >= date('now', 'localtime', '-7 days')`;
-      expenseDateCondition = `e.expense_date >= date('now', 'localtime', '-7 days')`;
-    } else if (range === 'month') {
-      dateCondition = `date(i.invoice_date) >= date('now', 'localtime', 'start of month')`;
-      returnDateCondition = `date(r.return_date) >= date('now', 'localtime', 'start of month')`;
-      expenseDateCondition = `e.expense_date >= date('now', 'localtime', 'start of month')`;
-    } else if (range === 'custom' && start_date && end_date) {
-      dateCondition = `date(i.invoice_date) >= date('${start_date}') AND date(i.invoice_date) <= date('${end_date}')`;
-      returnDateCondition = `date(r.return_date) >= date('${start_date}') AND date(r.return_date) <= date('${end_date}')`;
-      expenseDateCondition = `e.expense_date >= date('${start_date}') AND e.expense_date <= date('${end_date}')`;
-    }
+    // Filter SQL matching invoice dates in Indian Standard Time
+    const invoiceDateFilter = `
+      COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) >= date(?) 
+      AND COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) <= date(?)
+    `;
+    const returnDateFilter = `
+      COALESCE(date(datetime(r.return_date, '+05:30')), date(r.return_date)) >= date(?) 
+      AND COALESCE(date(datetime(r.return_date, '+05:30')), date(r.return_date)) <= date(?)
+    `;
 
     const salesMetrics = (await queryOne(`
       SELECT 
@@ -40,16 +67,16 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
         COALESCE(SUM(i.tax_total), 0) as total_tax,
         COALESCE(SUM(i.grand_total), 0) as net_sales
       FROM invoices i
-      WHERE i.status = 'COMPLETED' AND ${dateCondition}
-    `)) || { bills_count: 0, gross_sales: 0, total_discounts: 0, total_taxable: 0, total_tax: 0, net_sales: 0 };
+      WHERE i.status = 'COMPLETED' AND ${invoiceDateFilter}
+    `, [startDate, endDate])) || { bills_count: 0, gross_sales: 0, total_discounts: 0, total_taxable: 0, total_tax: 0, net_sales: 0 };
 
     const returnsMetrics = (await queryOne(`
       SELECT 
         COUNT(r.id) as return_count,
         COALESCE(SUM(r.total_refund_amount), 0) as total_refunds
       FROM returns r
-      WHERE ${returnDateCondition}
-    `)) || { return_count: 0, total_refunds: 0 };
+      WHERE ${returnDateFilter}
+    `, [startDate, endDate])) || { return_count: 0, total_refunds: 0 };
 
     const paymentMetrics = await queryAll(`
       SELECT 
@@ -57,17 +84,17 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
         COALESCE(SUM(p.amount), 0) as total_amount
       FROM payments p
       JOIN invoices i ON p.invoice_id = i.id
-      WHERE i.status = 'COMPLETED' AND ${dateCondition}
+      WHERE i.status = 'COMPLETED' AND ${invoiceDateFilter}
       GROUP BY p.payment_mode
-    `);
+    `, [startDate, endDate]);
 
     const cogsMetrics = (await queryOne(`
       SELECT 
         COALESCE(SUM(ii.cost_price * ii.quantity), 0) as total_cogs
       FROM invoice_items ii
       JOIN invoices i ON ii.invoice_id = i.id
-      WHERE i.status = 'COMPLETED' AND ${dateCondition}
-    `)) || { total_cogs: 0 };
+      WHERE i.status = 'COMPLETED' AND ${invoiceDateFilter}
+    `, [startDate, endDate])) || { total_cogs: 0 };
 
     const estimatedGrossProfit = Math.max(0, salesMetrics.total_taxable - cogsMetrics.total_cogs);
 
@@ -86,19 +113,20 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
         SUM(ii.line_total) as revenue
       FROM invoice_items ii
       JOIN invoices i ON ii.invoice_id = i.id
-      WHERE i.status = 'COMPLETED' AND ${dateCondition}
+      WHERE i.status = 'COMPLETED' AND ${invoiceDateFilter}
       GROUP BY ii.variant_id
       ORDER BY units_sold DESC
-      LIMIT 5
-    `);
+      LIMIT 6
+    `, [startDate, endDate]);
 
     const recentInvoices = await queryAll(`
-      SELECT i.id, i.invoice_number, i.customer_name, i.grand_total, i.status, i.created_at,
+      SELECT i.id, i.invoice_number, i.customer_name, i.grand_total, i.status, i.invoice_date, i.created_at,
         (SELECT GROUP_CONCAT(DISTINCT payment_mode) FROM payments WHERE invoice_id = i.id) as payment_modes
       FROM invoices i
+      WHERE i.status = 'COMPLETED' AND ${invoiceDateFilter}
       ORDER BY i.id DESC
-      LIMIT 8
-    `);
+      LIMIT 10
+    `, [startDate, endDate]);
 
     const pendingSupplierPayments = (await queryOne(`
       SELECT COALESCE(SUM(balance), 0) as total_supplier_debt FROM suppliers WHERE is_active = 1
@@ -110,16 +138,17 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
 
     const salesTrend = await queryAll(`
       SELECT 
-        date(invoice_date) as sale_date,
+        COALESCE(date(datetime(invoice_date, '+05:30')), date(invoice_date)) as sale_date,
         COUNT(id) as bills,
         COALESCE(SUM(grand_total), 0) as total_sales
       FROM invoices
-      WHERE status = 'COMPLETED' AND date(invoice_date) >= date('now', 'localtime', '-6 days')
-      GROUP BY date(invoice_date)
-      ORDER BY date(invoice_date) ASC
-    `);
+      WHERE status = 'COMPLETED' AND ${invoiceDateFilter}
+      GROUP BY sale_date
+      ORDER BY sale_date ASC
+    `, [startDate, endDate]);
 
     res.json({
+      dateRange: { startDate, endDate, label, rangeKey },
       metrics: {
         billsCount: salesMetrics.bills_count,
         grossSales: salesMetrics.gross_sales,
@@ -146,101 +175,113 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-// GST Sales & Tax Breakdown Report
+// 2. GST Sales & Tax Breakdown Report (Strictly filtered by date range)
 router.get('/gst-report', requireAuth, requireRole('admin', 'manager'), async (req: Request, res: Response) => {
   try {
-    const { start_date, end_date } = req.query;
-    let filter = `1=1`;
-    const params: any[] = [];
+    const { range = 'today', start_date, end_date } = req.query;
+    const { startDate, endDate, label, rangeKey } = getReportDateRange(range as string, start_date, end_date);
 
-    if (start_date) {
-      filter += ` AND date(i.invoice_date) >= date(?)`;
-      params.push(start_date);
-    }
-    if (end_date) {
-      filter += ` AND date(i.invoice_date) <= date(?)`;
-      params.push(end_date);
-    }
+    const filter = `
+      i.status = 'COMPLETED'
+      AND COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) >= date(?)
+      AND COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) <= date(?)
+    `;
+    const params = [startDate, endDate];
 
+    // Rate-wise GST breakdown
     const rateWise = await queryAll(`
       SELECT 
         ii.gst_rate,
-        SUM(ii.taxable_amount) as total_taxable,
-        SUM(ii.cgst_amount) as total_cgst,
-        SUM(ii.sgst_amount) as total_sgst,
-        SUM(ii.igst_amount) as total_igst,
-        SUM(ii.total_tax) as total_tax,
-        SUM(ii.line_total) as total_gross
+        COALESCE(SUM(ii.taxable_amount), 0) as total_taxable,
+        COALESCE(SUM(ii.cgst_amount), 0) as total_cgst,
+        COALESCE(SUM(ii.sgst_amount), 0) as total_sgst,
+        COALESCE(SUM(ii.igst_amount), 0) as total_igst,
+        COALESCE(SUM(ii.total_tax), 0) as total_tax,
+        COALESCE(SUM(ii.line_total), 0) as total_gross
       FROM invoice_items ii
       JOIN invoices i ON ii.invoice_id = i.id
-      WHERE i.status = 'COMPLETED' AND ${filter}
+      WHERE ${filter}
       GROUP BY ii.gst_rate
       ORDER BY ii.gst_rate ASC
     `, params);
 
+    // HSN-wise summary
     const hsnWise = await queryAll(`
       SELECT 
         ii.hsn_code,
-        SUM(ii.quantity) as total_quantity,
-        SUM(ii.taxable_amount) as total_taxable,
-        SUM(ii.cgst_amount) as total_cgst,
-        SUM(ii.sgst_amount) as total_sgst,
-        SUM(ii.igst_amount) as total_igst,
-        SUM(ii.total_tax) as total_tax,
-        SUM(ii.line_total) as total_amount
+        COALESCE(SUM(ii.quantity), 0) as total_quantity,
+        COALESCE(SUM(ii.taxable_amount), 0) as total_taxable,
+        COALESCE(SUM(ii.cgst_amount), 0) as total_cgst,
+        COALESCE(SUM(ii.sgst_amount), 0) as total_sgst,
+        COALESCE(SUM(ii.igst_amount), 0) as total_igst,
+        COALESCE(SUM(ii.total_tax), 0) as total_tax,
+        COALESCE(SUM(ii.line_total), 0) as total_amount
       FROM invoice_items ii
       JOIN invoices i ON ii.invoice_id = i.id
-      WHERE i.status = 'COMPLETED' AND ${filter}
+      WHERE ${filter}
       GROUP BY ii.hsn_code
       ORDER BY total_amount DESC
     `, params);
 
-    res.json({ rateWise, hsnWise });
+    // Overall GST Totals for the period
+    const totalTaxable = rateWise.reduce((sum, r) => sum + (Number(r.total_taxable) || 0), 0);
+    const totalCgst = rateWise.reduce((sum, r) => sum + (Number(r.total_cgst) || 0), 0);
+    const totalSgst = rateWise.reduce((sum, r) => sum + (Number(r.total_sgst) || 0), 0);
+    const totalIgst = rateWise.reduce((sum, r) => sum + (Number(r.total_igst) || 0), 0);
+    const totalTax = rateWise.reduce((sum, r) => sum + (Number(r.total_tax) || 0), 0);
+    const totalGross = rateWise.reduce((sum, r) => sum + (Number(r.total_gross) || 0), 0);
+
+    res.json({
+      dateRange: { startDate, endDate, label, rangeKey },
+      summary: {
+        totalTaxable: Number(totalTaxable.toFixed(2)),
+        totalCgst: Number(totalCgst.toFixed(2)),
+        totalSgst: Number(totalSgst.toFixed(2)),
+        totalIgst: Number(totalIgst.toFixed(2)),
+        totalTax: Number(totalTax.toFixed(2)),
+        totalGross: Number(totalGross.toFixed(2))
+      },
+      rateWise,
+      hsnWise
+    });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// Profit & Loss and Inventory Valuation Report
+// 3. Profit & Loss and Inventory Valuation Report (Strictly filtered by date range)
 router.get('/profit-loss', requireAuth, requireRole('admin'), async (req: Request, res: Response) => {
   try {
-    const { start_date, end_date } = req.query;
-    let invFilter = `1=1`;
-    let expFilter = `1=1`;
-    const params: any[] = [];
-    const expParams: any[] = [];
+    const { range = 'today', start_date, end_date } = req.query;
+    const { startDate, endDate, label, rangeKey } = getReportDateRange(range as string, start_date, end_date);
 
-    if (start_date) {
-      invFilter += ` AND date(i.invoice_date) >= date(?)`;
-      expFilter += ` AND e.expense_date >= ?`;
-      params.push(start_date);
-      expParams.push(start_date);
-    }
-    if (end_date) {
-      invFilter += ` AND date(i.invoice_date) <= date(?)`;
-      expFilter += ` AND e.expense_date <= ?`;
-      params.push(end_date);
-      expParams.push(end_date);
-    }
+    const invFilter = `
+      i.status = 'COMPLETED'
+      AND COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) >= date(?)
+      AND COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) <= date(?)
+    `;
+    const expFilter = `e.expense_date >= date(?) AND e.expense_date <= date(?)`;
+    const params = [startDate, endDate];
 
     const revenueData = (await queryOne(`
       SELECT 
         COALESCE(SUM(ii.taxable_amount), 0) as taxable_revenue,
-        COALESCE(SUM(ii.cost_price * ii.quantity), 0) as cogs
+        COALESCE(SUM(ii.cost_price * ii.quantity), 0) as cogs,
+        COALESCE(SUM(ii.line_total), 0) as gross_revenue
       FROM invoice_items ii
       JOIN invoices i ON ii.invoice_id = i.id
-      WHERE i.status = 'COMPLETED' AND ${invFilter}
-    `, params)) || { taxable_revenue: 0, cogs: 0 };
+      WHERE ${invFilter}
+    `, params)) || { taxable_revenue: 0, cogs: 0, gross_revenue: 0 };
 
     const totalExpenses = (await queryOne<{ total: number }>(`
       SELECT COALESCE(SUM(amount), 0) as total FROM expenses e WHERE ${expFilter}
-    `, expParams))?.total || 0;
+    `, params))?.total || 0;
 
     const valuation = (await queryOne(`
       SELECT 
-        SUM(stock_quantity) as total_units,
-        SUM(stock_quantity * purchase_cost) as total_cost_value,
-        SUM(stock_quantity * selling_price) as total_retail_value
+        COALESCE(SUM(stock_quantity), 0) as total_units,
+        COALESCE(SUM(stock_quantity * purchase_cost), 0) as total_cost_value,
+        COALESCE(SUM(stock_quantity * selling_price), 0) as total_retail_value
       FROM product_variants
       WHERE is_active = 1
     `)) || { total_units: 0, total_cost_value: 0, total_retail_value: 0 };
@@ -249,16 +290,18 @@ router.get('/profit-loss', requireAuth, requireRole('admin'), async (req: Reques
     const netProfit = grossProfit - totalExpenses;
 
     res.json({
-      taxableRevenue: revenueData.taxable_revenue,
-      cogs: revenueData.cogs,
-      grossProfit,
-      expenses: totalExpenses,
-      netProfit,
+      dateRange: { startDate, endDate, label, rangeKey },
+      taxableRevenue: Number(revenueData.taxable_revenue.toFixed(2)),
+      grossRevenue: Number(revenueData.gross_revenue.toFixed(2)),
+      cogs: Number(revenueData.cogs.toFixed(2)),
+      grossProfit: Number(grossProfit.toFixed(2)),
+      expenses: Number(totalExpenses.toFixed(2)),
+      netProfit: Number(netProfit.toFixed(2)),
       inventoryValuation: {
         totalUnits: valuation.total_units || 0,
-        costValue: valuation.total_cost_value || 0,
-        retailValue: valuation.total_retail_value || 0,
-        potentialMargin: (valuation.total_retail_value || 0) - (valuation.total_cost_value || 0)
+        costValue: Number(valuation.total_cost_value.toFixed(2)),
+        retailValue: Number(valuation.total_retail_value.toFixed(2)),
+        potentialMargin: Number((valuation.total_retail_value - valuation.total_cost_value).toFixed(2))
       }
     });
   } catch (error: any) {
