@@ -10,4 +10,8 @@ if (!fs.existsSync(compiledServer)) {
   process.exit(1);
 }
 
-await import(pathToFileURL(compiledServer).href);
+// Non-top-level-await dynamic import so LiteSpeed lsnode.js require() loads ESM cleanly in Node 22+
+import(pathToFileURL(compiledServer).href).catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
