@@ -568,7 +568,7 @@ export const ShopCatalogPage: React.FC = () => {
         <div className="flex-1 min-w-0">
           {/* Toolbar: Search + Mobile Filter Trigger + Sort */}
           <div className="flex flex-wrap items-center justify-between gap-3 mb-6 pb-4 border-b border-[#F2E9ED]">
-            <div className="flex items-center gap-2 flex-1 min-w-[210px]">
+            <div className="flex items-center gap-2 flex-1 min-w-0 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(true)}

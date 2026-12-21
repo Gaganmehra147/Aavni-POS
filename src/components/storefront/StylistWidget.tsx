@@ -61,7 +61,7 @@ export const StylistWidget: React.FC<StylistWidgetProps> = ({
     <>
       {open && (
         <div
-          className="fixed bottom-24 right-4 sm:right-6 z-40 w-[340px] sm:w-[375px] bg-white border border-[#F0E6E9] rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200"
+          className="fixed bottom-24 right-4 sm:right-6 z-40 w-[calc(100vw-2rem)] sm:w-[375px] max-w-[375px] bg-white border border-[#F0E6E9] rounded-2xl shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200"
           style={{ fontFamily: 'var(--font-outfit)' }}
         >
           <div className="bg-gradient-to-r from-[#2D2D2D] via-[#3A222B] to-[#D14175] text-white px-4 py-3.5 flex items-center justify-between">
@@ -217,7 +217,7 @@ export const StylistWidget: React.FC<StylistWidgetProps> = ({
       )}
 
       {/* Floating Stack matching Missara bottom-right dock */}
-      <div className="fixed bottom-5 right-4 sm:right-6 z-40 flex flex-col items-end gap-2.5">
+      <div className="fixed bottom-4 right-3 sm:bottom-5 sm:right-6 z-40 flex flex-col items-end gap-2">
         <a
           href={getWhatsappUrl(
             whatsappNumber,
@@ -226,7 +226,7 @@ export const StylistWidget: React.FC<StylistWidgetProps> = ({
           target="_blank"
           rel="noreferrer"
           title="WhatsApp Stylist (7441114154)"
-          className="w-11 h-11 rounded-full bg-[#25D366] hover:bg-[#1EB956] text-white shadow-lg flex items-center justify-center transition-transform hover:scale-105"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#25D366] hover:bg-[#1EB956] text-white shadow-lg flex items-center justify-center transition-transform hover:scale-105"
           aria-label="Chat on WhatsApp"
         >
           <MessageCircle className="w-5 h-5" />
@@ -236,7 +236,7 @@ export const StylistWidget: React.FC<StylistWidgetProps> = ({
           type="button"
           onClick={() => setOpen((prev) => !prev)}
           title="Aavni Couture Stylist"
-          className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#D14175] hover:bg-[#B83263] text-white shadow-xl text-xs font-semibold tracking-wide transition-transform hover:scale-105"
+          className="w-10 h-10 sm:w-auto sm:px-4 sm:py-2.5 rounded-full bg-[#D14175] hover:bg-[#B83263] text-white shadow-xl text-xs font-semibold tracking-wide flex items-center justify-center sm:gap-2 transition-transform hover:scale-105"
         >
           <Sparkles className="w-4 h-4 text-[#FFE8F0]" />
           <span className="hidden sm:inline">Stylist</span>

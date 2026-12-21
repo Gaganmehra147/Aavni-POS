@@ -144,7 +144,7 @@ export const MissaraProductCard: React.FC<MissaraProductCardProps> = ({
       </div>
 
       {/* Product Details */}
-      <div className="p-3.5 flex flex-col flex-1 justify-between cursor-pointer" onClick={openProduct}>
+      <div className="p-2.5 sm:p-3.5 flex flex-col flex-1 justify-between cursor-pointer min-w-0" onClick={openProduct}>
         <div>
           <div className="flex items-center justify-between gap-2 mb-1">
             <span className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 truncate">
@@ -168,17 +168,17 @@ export const MissaraProductCard: React.FC<MissaraProductCardProps> = ({
           </h3>
         </div>
 
-        <div className="mt-2.5 pt-2 border-t border-[#FAF3F5] flex items-center justify-between gap-2">
-          <div className="flex items-baseline gap-1.5 flex-wrap">
-            <span className="text-sm sm:text-[15px] font-semibold text-[#D14175]">
+        <div className="mt-2.5 pt-2 border-t border-[#FAF3F5] flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex items-baseline gap-1 sm:gap-1.5 flex-wrap min-w-0">
+            <span className="text-xs sm:text-[15px] font-semibold text-[#D14175]">
               {formatCurrencyAmount(selling, currency, config)}
             </span>
             {discountPct > 0 && (
               <>
-                <span className="text-xs text-gray-400 line-through">
+                <span className="text-[11px] sm:text-xs text-gray-400 line-through">
                   {formatCurrencyAmount(mrp, currency, config)}
                 </span>
-                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                <span className="text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 whitespace-nowrap">
                   {discountPct}% OFF
                 </span>
               </>
@@ -192,7 +192,7 @@ export const MissaraProductCard: React.FC<MissaraProductCardProps> = ({
               e.stopPropagation();
               onQuickAdd(product, sizes[0] || 'M');
             }}
-            className="sm:hidden px-2.5 py-1 rounded-full bg-[#FFF5F7] text-[#D14175] text-[11px] font-semibold border border-[#F3DCE4]"
+            className="sm:hidden shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-[#FFF5F7] text-[#D14175] text-[11px] font-semibold border border-[#F3DCE4]"
           >
             + Bag
           </button>

@@ -490,11 +490,11 @@ export const StorefrontChrome: React.FC<StorefrontChromeProps> = ({ sf, children
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-white text-[#2D2D2D]"
+      className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-white text-[#2D2D2D]"
       style={{ fontFamily: 'var(--font-outfit)' }}
     >
       {/* 1. Missara-style Top Marquee Announcement Strip */}
-      <div className="bg-[#2D2D2D] text-white text-[11px] sm:text-xs py-2 overflow-hidden border-b border-white/10">
+      <div className="w-full max-w-full min-w-0 bg-[#2D2D2D] text-white text-[10px] sm:text-xs py-2 overflow-hidden border-b border-white/10">
         <div className="animate-aavni-marquee flex items-center gap-12 whitespace-nowrap font-medium tracking-wider uppercase">
           <span>✨ FLAT ₹500 OFF ON PREPAID ORDERS ABOVE ₹5,000 • USE CODE: AAVNI500</span>
           <span>🌍 WORLDWIDE EXPRESS SHIPPING (USA, UK, UAE, CANADA &amp; EUROPE)</span>
@@ -521,14 +521,14 @@ export const StorefrontChrome: React.FC<StorefrontChromeProps> = ({ sf, children
       </div>
 
       {/* 2. Sticky Glass Header (Menu | Search | Centered AAVNI Crest | Currency | Account | Wishlist | Bag) */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#F2E9ED] transition-shadow">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 w-full max-w-full bg-white/95 backdrop-blur-md border-b border-[#F2E9ED] transition-shadow">
+        <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-6 h-14 sm:h-20 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
           {/* Left Navigation Controls */}
-          <div className="flex items-center gap-2 sm:gap-5 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-5 sm:flex-1 shrink-0">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-[#2D2D2D] hover:text-[#D14175] transition-colors py-1.5"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-[#2D2D2D] hover:text-[#D14175] transition-colors p-1 sm:py-1.5"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
@@ -538,7 +538,7 @@ export const StorefrontChrome: React.FC<StorefrontChromeProps> = ({ sf, children
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-[#2D2D2D] hover:text-[#D14175] transition-colors py-1.5"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-[#2D2D2D] hover:text-[#D14175] transition-colors p-1 sm:py-1.5"
               aria-label="Search collection"
             >
               <Search className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -558,30 +558,30 @@ export const StorefrontChrome: React.FC<StorefrontChromeProps> = ({ sf, children
           <button
             type="button"
             onClick={() => navigateTo('/')}
-            className="flex flex-col items-center justify-center text-center group shrink-0"
+            className="flex flex-col items-center justify-center text-center group min-w-0 shrink px-1"
           >
             <span
-              className="text-2xl sm:text-3xl font-bold tracking-[0.18em] text-[#2D2D2D] group-hover:text-[#D14175] transition-colors leading-none"
+              className="text-lg sm:text-3xl font-bold tracking-[0.12em] sm:tracking-[0.18em] text-[#2D2D2D] group-hover:text-[#D14175] transition-colors leading-none"
               style={{ fontFamily: 'var(--font-editorial)' }}
             >
               {brandName.split(' ')[0]}.
             </span>
-            <span className="text-[9px] sm:text-[10px] tracking-[0.26em] uppercase text-[#D14175] font-semibold mt-1">
+            <span className="text-[7px] sm:text-[10px] tracking-[0.12em] sm:tracking-[0.26em] uppercase text-[#D14175] font-semibold mt-0.5 sm:mt-1 truncate max-w-[125px] sm:max-w-none">
               {brandTagline}
             </span>
           </button>
 
           {/* Right Utilities: Currency | Account | Wishlist | Bag */}
-          <div className="flex items-center justify-end gap-2 sm:gap-4 flex-1">
+          <div className="flex items-center justify-end gap-1 sm:gap-4 sm:flex-1 shrink-0">
             {/* Multi-Currency Selector (All World Currencies) */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setCurrencyDropdownOpen((v) => !v)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#EAE0E4] bg-[#FCF9F6] hover:border-[#D14175] text-[11px] font-semibold text-[#2D2D2D] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded-full border border-[#EAE0E4] bg-[#FCF9F6] hover:border-[#D14175] text-[10px] sm:text-[11px] font-semibold text-[#2D2D2D] transition-colors cursor-pointer whitespace-nowrap"
                 aria-label="Select currency"
               >
-                <Globe className="w-3.5 h-3.5 text-[#D14175]" />
+                <Globe className="hidden sm:inline w-3.5 h-3.5 text-[#D14175]" />
                 <span>{activeCurr.flag}</span>
                 <span>{activeCurr.code}</span>
               </button>
@@ -592,7 +592,7 @@ export const StorefrontChrome: React.FC<StorefrontChromeProps> = ({ sf, children
                     className="fixed inset-0 z-10"
                     onClick={() => setCurrencyDropdownOpen(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-72 bg-white border border-[#EFE4E8] rounded-2xl shadow-2xl p-2.5 z-20 space-y-2">
+                  <div className="absolute right-0 mt-2 w-[min(18rem,calc(100vw-1rem))] bg-white border border-[#EFE4E8] rounded-2xl shadow-2xl p-2.5 z-20 space-y-2">
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
                       <input
@@ -663,9 +663,9 @@ export const StorefrontChrome: React.FC<StorefrontChromeProps> = ({ sf, children
               type="button"
               onClick={() => navigateTo('/account')}
               title={sf.customerName ? `Account (${sf.customerName})` : 'My Account & Orders'}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2D2D2D] hover:text-[#D14175] transition-colors p-1.5"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2D2D2D] hover:text-[#D14175] transition-colors p-1 sm:p-1.5"
             >
-              <User className="w-5 h-5" />
+              <User className="w-4 h-4 sm:w-5 sm:h-5" />
               <span className="hidden xl:inline max-w-[85px] truncate">
                 {sf.customerName ? sf.customerName.split(' ')[0] : 'Account'}
               </span>
@@ -675,12 +675,12 @@ export const StorefrontChrome: React.FC<StorefrontChromeProps> = ({ sf, children
             <button
               type="button"
               onClick={() => setWishlistOpen(true)}
-              className="relative p-1.5 text-[#2D2D2D] hover:text-[#D14175] transition-colors"
+              className="relative p-1 sm:p-1.5 text-[#2D2D2D] hover:text-[#D14175] transition-colors"
               aria-label="Open Wishlist"
             >
-              <Heart className={`w-5 h-5 ${sf.wishlistIds.length > 0 ? 'text-[#D14175]' : ''}`} />
+              <Heart className={`w-4 h-4 sm:w-5 sm:h-5 ${sf.wishlistIds.length > 0 ? 'text-[#D14175]' : ''}`} />
               {sf.wishlistIds.length > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#D14175] text-white text-[10px] font-bold flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#D14175] text-white text-[9px] font-bold flex items-center justify-center">
                   {sf.wishlistIds.length}
                 </span>
               )}
@@ -690,12 +690,12 @@ export const StorefrontChrome: React.FC<StorefrontChromeProps> = ({ sf, children
             <button
               type="button"
               onClick={() => sf.setIsCartOpen(true)}
-              className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#FFF5F7] hover:bg-[#D14175] text-[#2D2D2D] hover:text-white border border-[#F3DCE4] transition-colors"
+              className="relative inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-full bg-[#FFF5F7] hover:bg-[#D14175] text-[#2D2D2D] hover:text-white border border-[#F3DCE4] transition-colors shrink-0 whitespace-nowrap"
               aria-label="Open Shopping Bag"
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span className="text-xs font-semibold hidden sm:inline">Bag</span>
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#D14175] text-white text-[10px] font-bold flex items-center justify-center">
+              <span className="min-w-[17px] h-[17px] px-1 rounded-full bg-[#D14175] text-white text-[10px] font-bold flex items-center justify-center">
                 {bagCount}
               </span>
             </button>
@@ -704,7 +704,7 @@ export const StorefrontChrome: React.FC<StorefrontChromeProps> = ({ sf, children
       </header>
 
       {/* Main Content */}
-      <main className="flex-1">{children}</main>
+      <main className="flex-1 min-w-0 w-full">{children}</main>
 
       {/* 3. Dark Charcoal Luxury Footer (Missara 4-Column + Newsletter) */}
       <footer className="bg-[#2D2D2D] text-white pt-14 pb-8 border-t border-white/10">

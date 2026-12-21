@@ -46,6 +46,12 @@
   color-scheme: light;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 /* Custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
