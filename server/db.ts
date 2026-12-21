@@ -79,13 +79,13 @@ export async function initDatabase() {
       id INTEGER PRIMARY KEY CHECK (id = 1),
       brand_name TEXT DEFAULT 'AAVNI ETHNICWEAR',
       legal_name TEXT DEFAULT 'Aavni Ethnicwear Retail',
-      address TEXT DEFAULT '1673, Sadashiv Niwas, Gorakhpur, Gurudwara Road, Jabalpur, Madhya Pradesh - 482001',
+      address TEXT DEFAULT '1673, Sadashiv Niwas, Near Khatushyam Mandir, Gorakhpur Road, Jabalpur, Madhya Pradesh - 482001',
       city TEXT DEFAULT 'Jabalpur',
       state TEXT DEFAULT 'Madhya Pradesh',
       state_code TEXT DEFAULT '23',
       pincode TEXT DEFAULT '482001',
-      phone TEXT DEFAULT '9516331531',
-      email TEXT DEFAULT 'contact@aavniethnicwear.com',
+      phone TEXT DEFAULT '9516332354',
+      email TEXT DEFAULT 'aavni.ethnicwear@gmail.com',
       tagline TEXT DEFAULT 'Ethnic Wear For Every You',
       logo_url TEXT DEFAULT '/aavni-logo.png',
       gstin TEXT DEFAULT '23BLAPM8179G2ZY',
@@ -385,6 +385,243 @@ export async function initDatabase() {
       ip_address TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
+
+    -- Online storefront customer inquiries (Video call / Showroom visit / Delivery)
+    CREATE TABLE IF NOT EXISTS online_inquiries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      variant_id INTEGER REFERENCES product_variants(id) ON DELETE SET NULL,
+      product_name TEXT,
+      design_code TEXT,
+      selected_size TEXT,
+      selected_color TEXT,
+      price REAL,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL,
+      city TEXT,
+      inquiry_type TEXT NOT NULL DEFAULT 'VIDEO_CALL',
+      preferred_date TEXT,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'NEW',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Full E-Commerce Online Orders (Domestic + International)
+    CREATE TABLE IF NOT EXISTS online_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_number TEXT UNIQUE NOT NULL,
+      customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL,
+      customer_email TEXT,
+      shipping_address TEXT NOT NULL,
+      city TEXT NOT NULL,
+      state TEXT,
+      pincode TEXT,
+      country TEXT NOT NULL DEFAULT 'India',
+      is_international INTEGER DEFAULT 0,
+      currency_code TEXT NOT NULL DEFAULT 'INR',
+      subtotal_inr REAL NOT NULL,
+      discount_inr REAL DEFAULT 0.0,
+      coupon_code TEXT,
+      shipping_inr REAL DEFAULT 0.0,
+      tax_total_inr REAL DEFAULT 0.0,
+      grand_total_inr REAL NOT NULL,
+      payment_method TEXT NOT NULL DEFAULT 'PREPAID',
+      paid_amount_inr REAL DEFAULT 0.0,
+      balance_due_inr REAL DEFAULT 0.0,
+      payment_status TEXT NOT NULL DEFAULT 'PENDING',
+      razorpay_order_id TEXT,
+      razorpay_payment_id TEXT,
+      razorpay_signature TEXT,
+      order_status TEXT NOT NULL DEFAULT 'NEW',
+      courier_provider TEXT,
+      shiprocket_order_id TEXT,
+      shiprocket_shipment_id TEXT,
+      awb_code TEXT,
+      courier_name TEXT,
+      tracking_url TEXT,
+      label_url TEXT,
+      custom_measurements TEXT,
+      notes TEXT,
+      invoice_id INTEGER REFERENCES invoices(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Online Order Items
+    CREATE TABLE IF NOT EXISTS online_order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL REFERENCES online_orders(id) ON DELETE CASCADE,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      variant_id INTEGER REFERENCES product_variants(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      design_code TEXT NOT NULL,
+      size TEXT NOT NULL,
+      color TEXT NOT NULL,
+      hsn_code TEXT DEFAULT '6204',
+      gst_rate REAL DEFAULT 5.0,
+      quantity INTEGER NOT NULL,
+      unit_price_inr REAL NOT NULL,
+      line_total_inr REAL NOT NULL,
+      custom_size_note TEXT
+    );
+
+    -- Discount Coupons
+    CREATE TABLE IF NOT EXISTS coupons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT UNIQUE NOT NULL,
+      discount_type TEXT NOT NULL CHECK(discount_type IN ('PERCENT', 'FLAT')),
+      discount_value REAL NOT NULL,
+      min_order_inr REAL DEFAULT 0.0,
+      max_discount_inr REAL,
+      is_active INTEGER DEFAULT 1,
+      expires_at DATE,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- CRM Customer Interaction Timeline & Follow-ups
+    CREATE TABLE IF NOT EXISTS customer_interactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      user_name TEXT,
+      channel TEXT NOT NULL DEFAULT 'WHATSAPP',
+      summary TEXT NOT NULL,
+      next_followup_date DATE,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Verified Product Reviews & Ratings
+    CREATE TABLE IF NOT EXISTS product_reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+      reviewer_name TEXT NOT NULL,
+      reviewer_city TEXT,
+      rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
+      title TEXT,
+      comment TEXT NOT NULL,
+      photo_url TEXT,
+      is_verified_purchase INTEGER DEFAULT 0,
+      is_approved INTEGER DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Customer Saved Addresses (India & International)
+    CREATE TABLE IF NOT EXISTS customer_addresses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      label TEXT DEFAULT 'Home',
+      full_name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      address_line TEXT NOT NULL,
+      city TEXT NOT NULL,
+      state TEXT,
+      pincode TEXT,
+      country TEXT NOT NULL DEFAULT 'India',
+      is_default INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    -- Database-Synced Wishlists
+    CREATE TABLE IF NOT EXISTS wishlists (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(customer_id, product_id)
+    );
+
+    -- Newsletter & Launch Alert Subscribers
+    CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      contact TEXT UNIQUE NOT NULL,
+      source TEXT DEFAULT 'FOOTER',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // Safe schema migrations for existing databases
+  const ensureColumn = async (table: string, column: string, definition: string) => {
+    const cols = await queryAll<{ name: string }>(`PRAGMA table_info(${table})`);
+    if (!cols.some((c) => c.name === column)) {
+      await run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  };
+
+  await ensureColumn('products', 'show_online', 'INTEGER DEFAULT 0');
+  await ensureColumn('products', 'is_featured', 'INTEGER DEFAULT 0');
+  await ensureColumn('products', 'online_price', 'REAL');
+  await ensureColumn('products', 'gallery_images', 'TEXT');
+  await ensureColumn('products', 'video_url', 'TEXT');
+  await ensureColumn('products', 'alteration_note', 'TEXT');
+  await ensureColumn('products', 'occasion', 'TEXT');
+  await ensureColumn('products', 'pattern_print', 'TEXT');
+  await ensureColumn('products', 'sleeve_length', 'TEXT');
+  await ensureColumn('products', 'neck_style', 'TEXT');
+  await ensureColumn('products', 'badge_type', "TEXT DEFAULT 'NEW_ARRIVAL'");
+  await ensureColumn('products', 'weight_kg', 'REAL DEFAULT 1.2');
+  await ensureColumn('products', 'rating_avg', 'REAL DEFAULT 4.9');
+  await ensureColumn('products', 'review_count', 'INTEGER DEFAULT 1');
+
+  await ensureColumn('product_variants', 'reserved_quantity', 'INTEGER DEFAULT 0');
+
+  await ensureColumn('customers', 'tags', 'TEXT');
+  await ensureColumn('customers', 'wedding_date', 'DATE');
+  await ensureColumn('customers', 'measurements_json', 'TEXT');
+  await ensureColumn('customers', 'source', "TEXT DEFAULT 'POS'");
+  await ensureColumn('customers', 'country', "TEXT DEFAULT 'India'");
+  await ensureColumn('customers', 'last_contacted_at', 'DATETIME');
+  await ensureColumn('customers', 'welcome_email_sent', 'INTEGER DEFAULT 0');
+
+  await ensureColumn('store_settings', 'whatsapp_number', "TEXT DEFAULT '7441114154'");
+  await ensureColumn('store_settings', 'meta_pixel_id', 'TEXT');
+  await ensureColumn('store_settings', 'hero_title', "TEXT DEFAULT 'Partywear & Bridal Couture'");
+  await ensureColumn('store_settings', 'hero_subtitle', "TEXT DEFAULT 'Handcrafted Lehengas, Designer Anarkalis & Festive Gowns starting ₹4,999 — Live Video Call & Showroom Visits in Jabalpur'");
+  await ensureColumn('store_settings', 'hero_banner_url', 'TEXT');
+  await ensureColumn('store_settings', 'google_maps_url', "TEXT DEFAULT 'https://maps.app.goo.gl/qKH6fthpK8MaMdXZ6'");
+
+  // Payment Gateway, Shiprocket, Cloudinary & International Config
+  await ensureColumn('store_settings', 'cloudinary_cloud_name', 'TEXT');
+  await ensureColumn('store_settings', 'cloudinary_upload_preset', 'TEXT');
+  await ensureColumn('store_settings', 'razorpay_key_id', 'TEXT');
+  await ensureColumn('store_settings', 'razorpay_key_secret', 'TEXT');
+  await ensureColumn('store_settings', 'razorpay_webhook_secret', 'TEXT');
+  await ensureColumn('store_settings', 'razorpay_multi_currency', 'INTEGER DEFAULT 1');
+  await ensureColumn('store_settings', 'enable_partial_cod', 'INTEGER DEFAULT 1');
+  await ensureColumn('store_settings', 'token_advance_amount', 'REAL DEFAULT 1000.0');
+  await ensureColumn('store_settings', 'enable_full_cod', 'INTEGER DEFAULT 0');
+  await ensureColumn('store_settings', 'domestic_shipping_inr', 'REAL DEFAULT 0.0');
+  await ensureColumn('store_settings', 'shiprocket_email', 'TEXT');
+  await ensureColumn('store_settings', 'shiprocket_password', 'TEXT');
+  await ensureColumn('store_settings', 'pickup_pincode', "TEXT DEFAULT '482001'");
+  await ensureColumn('store_settings', 'pickup_location_name', "TEXT DEFAULT 'work'");
+  await ensureColumn('store_settings', 'iec_code', 'TEXT');
+  await ensureColumn('store_settings', 'gst_lut_number', 'TEXT');
+  await ensureColumn('store_settings', 'enable_international', 'INTEGER DEFAULT 1');
+  await ensureColumn('store_settings', 'intl_shipping_flat_inr', 'REAL DEFAULT 2800.0');
+  await ensureColumn('store_settings', 'intl_free_above_inr', 'REAL DEFAULT 25000.0');
+  await ensureColumn('store_settings', 'usd_rate', 'REAL DEFAULT 84.5');
+  await ensureColumn('store_settings', 'cad_rate', 'REAL DEFAULT 61.5');
+  await ensureColumn('store_settings', 'gbp_rate', 'REAL DEFAULT 107.0');
+  await ensureColumn('store_settings', 'eur_rate', 'REAL DEFAULT 91.5');
+  await ensureColumn('store_settings', 'aed_rate', 'REAL DEFAULT 23.0');
+  await ensureColumn('store_settings', 'exchange_rates_json', 'TEXT');
+  await ensureColumn('store_settings', 'exchange_rates_updated_at', 'TEXT');
+
+  await run(
+    "UPDATE store_settings SET whatsapp_number = '7441114154' WHERE id = 1 AND (whatsapp_number IS NULL OR TRIM(whatsapp_number) = '')"
+  );
+
+  // Performance Indexes for fast E-Commerce & CRM queries
+  await exec(`
+    CREATE INDEX IF NOT EXISTS idx_products_online ON products(is_active, show_online);
+    CREATE INDEX IF NOT EXISTS idx_products_design_code ON products(design_code);
+    CREATE INDEX IF NOT EXISTS idx_variants_product ON product_variants(product_id, is_active);
+    CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
+    CREATE INDEX IF NOT EXISTS idx_online_orders_number ON online_orders(order_number);
+    CREATE INDEX IF NOT EXISTS idx_online_orders_customer ON online_orders(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_reviews_product ON product_reviews(product_id, is_approved);
   `);
 
   // Insert default categories if not already present

@@ -30,9 +30,15 @@ import {
 
 interface PosScreenProps {
   onPrintInvoice: (invoiceId: number, format: 'thermal' | 'a4') => void;
+  preselectedCustomer?: Customer | null;
+  onClearPreselectedCustomer?: () => void;
 }
 
-export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
+export const PosScreen: React.FC<PosScreenProps> = ({
+  onPrintInvoice,
+  preselectedCustomer,
+  onClearPreselectedCustomer
+}) => {
   const { settings } = useAuth();
   const [barcodeInput, setBarcodeInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -89,6 +95,13 @@ export const PosScreen: React.FC<PosScreenProps> = ({ onPrintInvoice }) => {
     loadHeldCarts();
     loadMeta();
   }, []);
+
+  useEffect(() => {
+    if (preselectedCustomer) {
+      setSelectedCustomer(preselectedCustomer);
+      onClearPreselectedCustomer?.();
+    }
+  }, [preselectedCustomer]);
 
   const loadMeta = async () => {
     try {

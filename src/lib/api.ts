@@ -61,5 +61,15 @@ export const api = {
       method: 'PUT',
       body: body ? JSON.stringify(body) : undefined
     }),
+  patch: <T = any>(url: string, body?: any) =>
+    apiRequest<T>(url, {
+      method: 'PATCH',
+      body: body ? JSON.stringify(body) : undefined
+    }),
+  upload: <T = any>(url: string, formData: FormData) =>
+    apiRequest<T>(url, {
+      method: 'POST',
+      body: formData
+    }),
   delete: <T = any>(url: string) => apiRequest<T>(url, { method: 'DELETE' })
 };

@@ -19,6 +19,11 @@ import customerRoutes from './routes/customers';
 import expenseRoutes from './routes/expenses';
 import reportRoutes from './routes/reports';
 import settingsRoutes from './routes/settings';
+import storefrontRoutes from './routes/storefront';
+import paymentRoutes, { standardPaymentRoutes } from './routes/payments';
+import shippingRoutes from './routes/shipping';
+import crmRoutes from './routes/crm';
+import customerAuthRoutes from './routes/customerAuth';
 
 dotenv.config();
 
@@ -45,7 +50,14 @@ async function bootstrap() {
 
 // Middleware
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(
+  express.json({
+    limit: '10mb',
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf;
+    }
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Static uploads directory
@@ -67,6 +79,12 @@ app.use('/api/customers', customerRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/storefront', storefrontRoutes);
+app.use('/api/payments', paymentRoutes);
+app.use('/api', standardPaymentRoutes);
+app.use('/api/shipping', shippingRoutes);
+app.use('/api/crm', crmRoutes);
+app.use('/api/customer', customerAuthRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {

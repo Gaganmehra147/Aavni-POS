@@ -174,11 +174,10 @@ export const ReportsScreen: React.FC = () => {
                   setCustomApplied(false);
                 }
               }}
-              className={`px-3.5 py-2 rounded-xl font-bold transition-all cursor-pointer ${
-                range === item.id
-                  ? 'bg-[#681C32] text-white shadow-xs'
-                  : 'bg-[#F8F5F0] text-[#776C70] hover:text-[#30262A]'
-              }`}
+              className={`px-3.5 py-2 rounded-xl font-bold transition-all cursor-pointer ${range === item.id
+                ? 'bg-[#681C32] text-white shadow-xs'
+                : 'bg-[#F8F5F0] text-[#776C70] hover:text-[#30262A]'
+                }`}
             >
               {item.label}
             </button>
@@ -233,11 +232,10 @@ export const ReportsScreen: React.FC = () => {
           <button
             key={t.id}
             onClick={() => setActiveReportTab(t.id as any)}
-            className={`pb-2.5 text-xs font-bold transition-colors border-b-2 cursor-pointer ${
-              activeReportTab === t.id
-                ? 'border-[#681C32] text-[#681C32]'
-                : 'border-transparent text-[#776C70] hover:text-[#30262A]'
-            }`}
+            className={`pb-2.5 text-xs font-bold transition-colors border-b-2 cursor-pointer ${activeReportTab === t.id
+              ? 'border-[#681C32] text-[#681C32]'
+              : 'border-transparent text-[#776C70] hover:text-[#30262A]'
+              }`}
           >
             {t.label}
           </button>

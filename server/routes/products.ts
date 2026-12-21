@@ -1,8 +1,50 @@
 import { Router, Request, Response } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { queryAll, queryOne, run, withTransaction } from '../db';
 import { requireAuth, requireRole } from '../middleware/auth';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const uploadDir = path.resolve(__dirname, '../../uploads');
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, uploadDir),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname) || '.jpg';
+    cb(null, `aavni_${Date.now()}_${Math.floor(Math.random() * 1000)}${ext}`);
+  }
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype.startsWith('image/')) cb(null, true);
+    else cb(new Error('Only image files are allowed'));
+  }
+});
+
 const router = Router();
+
+// Upload product photo
+router.post(
+  '/upload-image',
+  requireAuth,
+  requireRole('admin', 'manager'),
+  upload.single('image'),
+  (req: Request, res: Response) => {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No image file provided' });
+    }
+    res.json({ url: `/uploads/${req.file.filename}` });
+  }
+);
 
 // Get categories
 router.get('/categories', requireAuth, async (req: Request, res: Response) => {
@@ -83,10 +125,22 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
       variantMap[v.product_id].push(v);
     }
 
-    const result = products.map((prod) => ({
-      ...prod,
-      variants: variantMap[prod.id] || []
-    }));
+    const result = products.map((prod) => {
+      let gallery: string[] = [];
+      if (typeof prod.gallery_images === 'string' && prod.gallery_images.trim()) {
+        try {
+          const parsed = JSON.parse(prod.gallery_images);
+          if (Array.isArray(parsed)) gallery = parsed;
+        } catch {
+          // ignore
+        }
+      }
+      return {
+        ...prod,
+        gallery_images: gallery,
+        variants: variantMap[prod.id] || []
+      };
+    });
 
     if (low_stock === 'true') {
       const filtered = result.filter((p) =>
@@ -252,6 +306,18 @@ router.post('/', requireAuth, requireRole('admin', 'manager'), async (req: Reque
     gst_rate,
     supplier_id,
     image_url,
+    show_online,
+    is_featured,
+    online_price,
+    gallery_images,
+    video_url,
+    alteration_note,
+    occasion,
+    pattern_print,
+    sleeve_length,
+    neck_style,
+    badge_type,
+    weight_kg,
     variants
   } = req.body;
 
@@ -275,11 +341,18 @@ router.post('/', requireAuth, requireRole('admin', 'manager'), async (req: Reque
   }
 
   try {
+    const cleanGallery = Array.isArray(gallery_images)
+      ? gallery_images.filter((u: any) => typeof u === 'string' && u.trim())
+      : [];
+    const primaryImg = (image_url && String(image_url).trim()) || cleanGallery[0] || null;
+
     const newId = await withTransaction(async (tx) => {
       const prodInfo = await tx.execute({
         sql: `INSERT INTO products (
-                name, category_id, brand, design_code, description, fabric, hsn_code, gst_rate, supplier_id, image_url
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                name, category_id, brand, design_code, description, fabric, hsn_code, gst_rate, supplier_id,
+                image_url, show_online, is_featured, online_price, gallery_images, video_url, alteration_note,
+                occasion, pattern_print, sleeve_length, neck_style, badge_type, weight_kg
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           name.trim(),
           category_id || null,
@@ -290,7 +363,19 @@ router.post('/', requireAuth, requireRole('admin', 'manager'), async (req: Reque
           hsn_code || '6204',
           Number(gst_rate) || 5.0,
           supplier_id || null,
-          image_url || null
+          primaryImg,
+          show_online ? 1 : 0,
+          is_featured ? 1 : 0,
+          online_price ? Number(online_price) : null,
+          cleanGallery.length > 0 ? JSON.stringify(cleanGallery) : null,
+          video_url ? String(video_url).trim() : null,
+          alteration_note ? String(alteration_note).trim() : null,
+          occasion ? String(occasion).trim() : null,
+          pattern_print ? String(pattern_print).trim() : null,
+          sleeve_length ? String(sleeve_length).trim() : null,
+          neck_style ? String(neck_style).trim() : null,
+          badge_type || 'NEW_ARRIVAL',
+          Number(weight_kg) || 1.2
         ]
       });
 
@@ -357,15 +442,35 @@ router.put('/:id', requireAuth, requireRole('admin', 'manager'), async (req: Req
     gst_rate,
     supplier_id,
     image_url,
+    show_online,
+    is_featured,
+    online_price,
+    gallery_images,
+    video_url,
+    alteration_note,
+    occasion,
+    pattern_print,
+    sleeve_length,
+    neck_style,
+    badge_type,
+    weight_kg,
     variants
   } = req.body;
 
   try {
+    const cleanGallery = Array.isArray(gallery_images)
+      ? gallery_images.filter((u: any) => typeof u === 'string' && u.trim())
+      : [];
+    const primaryImg = (image_url && String(image_url).trim()) || cleanGallery[0] || null;
+
     await withTransaction(async (tx) => {
       await tx.execute({
         sql: `UPDATE products SET
                 name = ?, category_id = ?, brand = ?, design_code = ?, description = ?,
-                fabric = ?, hsn_code = ?, gst_rate = ?, supplier_id = ?, image_url = ?
+                fabric = ?, hsn_code = ?, gst_rate = ?, supplier_id = ?, image_url = ?,
+                show_online = ?, is_featured = ?, online_price = ?, gallery_images = ?,
+                video_url = ?, alteration_note = ?,
+                occasion = ?, pattern_print = ?, sleeve_length = ?, neck_style = ?, badge_type = ?, weight_kg = ?
               WHERE id = ?`,
         args: [
           name,
@@ -377,7 +482,19 @@ router.put('/:id', requireAuth, requireRole('admin', 'manager'), async (req: Req
           hsn_code,
           Number(gst_rate) || 5.0,
           supplier_id || null,
-          image_url || null,
+          primaryImg,
+          show_online ? 1 : 0,
+          is_featured ? 1 : 0,
+          online_price ? Number(online_price) : null,
+          cleanGallery.length > 0 ? JSON.stringify(cleanGallery) : null,
+          video_url ? String(video_url).trim() : null,
+          alteration_note ? String(alteration_note).trim() : null,
+          occasion ? String(occasion).trim() : null,
+          pattern_print ? String(pattern_print).trim() : null,
+          sleeve_length ? String(sleeve_length).trim() : null,
+          neck_style ? String(neck_style).trim() : null,
+          badge_type || 'NEW_ARRIVAL',
+          Number(weight_kg) || 1.2,
           productId
         ]
       });
@@ -446,6 +563,23 @@ router.put('/:id', requireAuth, requireRole('admin', 'manager'), async (req: Req
     });
 
     res.json({ message: 'Product updated successfully' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Quick Toggle Online Storefront Visibility
+router.patch('/:id/online-toggle', requireAuth, requireRole('admin', 'manager'), async (req: Request, res: Response) => {
+  try {
+    const id = parseInt(String(req.params.id), 10);
+    if (isNaN(id)) return res.status(400).json({ error: 'Invalid product ID' });
+
+    const prod = await queryOne<{ show_online: number }>('SELECT show_online FROM products WHERE id = ?', [id]);
+    if (!prod) return res.status(404).json({ error: 'Product not found' });
+
+    const nextVal = prod.show_online ? 0 : 1;
+    await run('UPDATE products SET show_online = ? WHERE id = ?', [nextVal, id]);
+    res.json({ show_online: nextVal, message: nextVal ? 'Published to Online Store' : 'Removed from Online Store' });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

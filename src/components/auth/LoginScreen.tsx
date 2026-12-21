@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Lock, User as UserIcon, AlertCircle, Sparkles } from 'lucide-react';
+import { Lock, User as UserIcon, AlertCircle, Sparkles, Globe, ExternalLink } from 'lucide-react';
 
 export const LoginScreen: React.FC = () => {
   const { login, settings } = useAuth();
@@ -125,6 +125,12 @@ export const LoginScreen: React.FC = () => {
                 <div className="font-bold text-[#681C32]">Cashier</div>
                 <div className="text-[10px] text-[#776C70]">Billing Staff</div>
               </button>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-[#E9DFE2] text-center">
+              <span className="text-[11px] font-semibold text-[#776C70]">
+                Aavni Admin, 360° CRM & Private POS Portal
+              </span>
             </div>
           </div>
         </div>

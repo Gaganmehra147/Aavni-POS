@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import os from 'os';
 import { queryAll, queryOne, run, withTransaction } from '../db';
 import { requireAuth } from '../middleware/auth';
+import { upsertCustomerByPhone } from '../services/crmSync';
 
 const router = Router();
 
@@ -247,6 +248,18 @@ router.post('/checkout', requireAuth, async (req: Request, res: Response) => {
         invoiceType = customer_gstin ? 'TAX_INVOICE' : 'RETAIL_GST';
       }
 
+      // Auto-sync walk-in customer phone into 360° CRM
+      let resolvedCustomerId = customer_id || null;
+      if (!resolvedCustomerId && customer_phone) {
+        resolvedCustomerId = await upsertCustomerByPhone(tx, {
+          name: customer_name || 'Walk-in Customer',
+          phone: customer_phone,
+          gstin: customer_gstin || null,
+          state_code: customer_state_code,
+          source: 'POS'
+        });
+      }
+
       // Insert Invoice record
       const nowIso = new Date().toISOString();
       const invoiceInfo = await tx.execute({
@@ -259,7 +272,7 @@ router.post('/checkout', requireAuth, async (req: Request, res: Response) => {
         args: [
           invoiceNumber,
           nowIso,
-          customer_id || null,
+          resolvedCustomerId,
           customer_name || 'Walk-in Customer',
           customer_phone || null,
           customer_gstin || null,
@@ -359,10 +372,10 @@ router.post('/checkout', requireAuth, async (req: Request, res: Response) => {
           ]
         });
 
-        if (p.payment_mode === 'CREDIT' && customer_id) {
+        if (p.payment_mode === 'CREDIT' && resolvedCustomerId) {
           await tx.execute({
             sql: 'UPDATE customers SET credit_balance = credit_balance + ? WHERE id = ?',
-            args: [Number(p.amount), customer_id]
+            args: [Number(p.amount), resolvedCustomerId]
           });
         }
       }

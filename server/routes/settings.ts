@@ -1,15 +1,36 @@
 import { Router, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
 import { queryAll, queryOne, run, dbPath } from '../db';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { seedDemoData, clearDemoData } from '../seed';
+import { buildEffectiveRates, syncLiveExchangeRates } from '../services/currencyService';
 
 const router = Router();
+const JWT_SECRET = process.env.JWT_SECRET || 'aavni_ethnicwear_jabalpur_secret_2026';
 
-// Get Store Settings
+// Get Store Settings (Masks payment/shipping secrets unless authenticated as admin)
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const settings = await queryOne('SELECT * FROM store_settings WHERE id = 1');
-    res.json({ settings });
+    const settings = await queryOne<any>('SELECT * FROM store_settings WHERE id = 1');
+    let isAdmin = false;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET) as any;
+        isAdmin = decoded?.role === 'admin';
+      } catch {
+        isAdmin = false;
+      }
+    }
+
+    if (settings && !isAdmin) {
+      const { razorpay_key_secret, razorpay_webhook_secret, shiprocket_password, ...safeSettings } = settings;
+      const fx = buildEffectiveRates(settings);
+      return res.json({ settings: { ...safeSettings, currency_rates: fx.rates } });
+    }
+
+    const fx = buildEffectiveRates(settings);
+    res.json({ settings: settings ? { ...settings, currency_rates: fx.rates } : settings });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -40,7 +61,38 @@ router.put('/', requireAuth, requireRole('admin'), async (req: Request, res: Res
       upi_id,
       default_print_format,
       tax_calculation_mode,
-      allow_negative_stock
+      allow_negative_stock,
+      tagline,
+      whatsapp_number,
+      meta_pixel_id,
+      hero_title,
+      hero_subtitle,
+      hero_banner_url,
+      google_maps_url,
+      cloudinary_cloud_name,
+      cloudinary_upload_preset,
+      razorpay_key_id,
+      razorpay_key_secret,
+      razorpay_webhook_secret,
+      razorpay_multi_currency,
+      enable_partial_cod,
+      token_advance_amount,
+      enable_full_cod,
+      domestic_shipping_inr,
+      shiprocket_email,
+      shiprocket_password,
+      pickup_pincode,
+      pickup_location_name,
+      iec_code,
+      gst_lut_number,
+      enable_international,
+      intl_shipping_flat_inr,
+      intl_free_above_inr,
+      usd_rate,
+      cad_rate,
+      gbp_rate,
+      eur_rate,
+      aed_rate
     } = req.body;
 
     let cleanGstin = (gstin || '').trim().toUpperCase();
@@ -76,18 +128,49 @@ router.put('/', requireAuth, requireRole('admin'), async (req: Request, res: Res
         default_print_format = ?,
         tax_calculation_mode = ?,
         allow_negative_stock = ?,
+        tagline = ?,
+        whatsapp_number = ?,
+        meta_pixel_id = ?,
+        hero_title = ?,
+        hero_subtitle = ?,
+        hero_banner_url = ?,
+        google_maps_url = ?,
+        cloudinary_cloud_name = ?,
+        cloudinary_upload_preset = ?,
+        razorpay_key_id = ?,
+        razorpay_key_secret = COALESCE(NULLIF(?, ''), razorpay_key_secret),
+        razorpay_webhook_secret = COALESCE(NULLIF(?, ''), razorpay_webhook_secret),
+        razorpay_multi_currency = ?,
+        enable_partial_cod = ?,
+        token_advance_amount = ?,
+        enable_full_cod = ?,
+        domestic_shipping_inr = ?,
+        shiprocket_email = ?,
+        shiprocket_password = COALESCE(NULLIF(?, ''), shiprocket_password),
+        pickup_pincode = ?,
+        pickup_location_name = ?,
+        iec_code = ?,
+        gst_lut_number = ?,
+        enable_international = ?,
+        intl_shipping_flat_inr = ?,
+        intl_free_above_inr = ?,
+        usd_rate = ?,
+        cad_rate = ?,
+        gbp_rate = ?,
+        eur_rate = ?,
+        aed_rate = ?,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = 1
     `, [
       brand_name || 'AAVNI ETHNICWEAR',
       legal_name || 'Aavni Ethnicwear Retail',
-      address || '1673, Sadashiv Niwas, Gorakhpur, Gurudwara Road, Jabalpur, Madhya Pradesh - 482001',
+      address || '1673, Sadashiv Niwas, Near Khatushyam Mandir, Gorakhpur Road, Jabalpur, Madhya Pradesh - 482001',
       city || 'Jabalpur',
       state || 'Madhya Pradesh',
       state_code || '23',
       pincode || '482001',
-      phone || '9516331531',
-      email || 'contact@aavniethnicwear.com',
+      phone || '9516332354',
+      email || 'aavni.ethnicwear@gmail.com',
       cleanGstin,
       isRegistered,
       gst_type || (cleanGstin ? 'regular' : 'none'),
@@ -100,7 +183,40 @@ router.put('/', requireAuth, requireRole('admin'), async (req: Request, res: Res
       upi_id || '9516331531@upi',
       default_print_format || 'thermal-80',
       tax_calculation_mode || 'exclusive',
-      allow_negative_stock ? 1 : 0
+      allow_negative_stock ? 1 : 0,
+      tagline || 'Ethnic Wear For Every You',
+      (whatsapp_number || '7441114154').replace(/\D/g, '') || '7441114154',
+      meta_pixel_id ? String(meta_pixel_id).trim() : null,
+      hero_title || 'Partywear & Bridal Couture',
+      hero_subtitle ||
+      'Handcrafted Lehengas, Designer Anarkalis & Festive Gowns starting ₹4,999 — Live Video Call & Showroom Visits in Jabalpur',
+      hero_banner_url ? String(hero_banner_url).trim() : null,
+      google_maps_url ||
+      'https://maps.app.goo.gl/qKH6fthpK8MaMdXZ6',
+      cloudinary_cloud_name ? String(cloudinary_cloud_name).trim() : null,
+      cloudinary_upload_preset ? String(cloudinary_upload_preset).trim() : null,
+      razorpay_key_id ? String(razorpay_key_id).trim() : null,
+      razorpay_key_secret ? String(razorpay_key_secret).trim() : '',
+      razorpay_webhook_secret ? String(razorpay_webhook_secret).trim() : '',
+      razorpay_multi_currency ? 1 : 0,
+      enable_partial_cod !== undefined ? (enable_partial_cod ? 1 : 0) : 1,
+      Number(token_advance_amount) || 1000,
+      enable_full_cod ? 1 : 0,
+      Number(domestic_shipping_inr) || 0,
+      shiprocket_email ? String(shiprocket_email).trim() : null,
+      shiprocket_password ? String(shiprocket_password).trim() : '',
+      pickup_pincode ? String(pickup_pincode).trim() : '482001',
+      pickup_location_name ? String(pickup_location_name).trim() : 'Primary',
+      iec_code ? String(iec_code).trim().toUpperCase() : null,
+      gst_lut_number ? String(gst_lut_number).trim().toUpperCase() : null,
+      enable_international !== undefined ? (enable_international ? 1 : 0) : 1,
+      Number(intl_shipping_flat_inr) || 2800,
+      Number(intl_free_above_inr) || 25000,
+      Number(usd_rate) || 84.5,
+      Number(cad_rate) || 61.5,
+      Number(gbp_rate) || 107,
+      Number(eur_rate) || 91.5,
+      Number(aed_rate) || 23
     ]);
 
     await run(
@@ -112,6 +228,16 @@ router.put('/', requireAuth, requireRole('admin'), async (req: Request, res: Res
     res.json({ message: 'Store settings updated successfully' });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Sync Live World Exchange Rates (140+ currencies relative to INR)
+router.post('/sync-rates', requireAuth, requireRole('admin'), async (_req: Request, res: Response) => {
+  try {
+    const result = await syncLiveExchangeRates(true);
+    res.json(result);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message || 'Failed to sync exchange rates' });
   }
 });
 

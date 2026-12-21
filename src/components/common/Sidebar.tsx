@@ -10,11 +10,19 @@ import {
   Wallet,
   BarChart3,
   Settings,
-  ShieldCheck
+  ShieldCheck,
+  Globe,
+  MessageCircle,
+  ExternalLink,
+  Users,
+  ShoppingBag
 } from 'lucide-react';
 
 export type NavTab =
   | 'pos'
+  | 'crm'
+  | 'orders'
+  | 'inquiries'
   | 'products'
   | 'inventory'
   | 'purchases'
@@ -41,6 +49,24 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, heldC
       icon: ShoppingCart,
       roles: ['admin', 'manager', 'cashier'],
       badge: heldCount > 0 ? `${heldCount} held` : null
+    },
+    {
+      id: 'crm' as NavTab,
+      label: '360° Customer CRM',
+      icon: Users,
+      roles: ['admin', 'manager', 'cashier']
+    },
+    {
+      id: 'orders' as NavTab,
+      label: 'Online Orders',
+      icon: ShoppingBag,
+      roles: ['admin', 'manager', 'cashier']
+    },
+    {
+      id: 'inquiries' as NavTab,
+      label: 'Online Leads',
+      icon: MessageCircle,
+      roles: ['admin', 'manager', 'cashier']
     },
     {
       id: 'products' as NavTab,
@@ -134,13 +160,27 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, heldC
       </div>
 
       {/* Footer info */}
-      <div className="p-4 border-t border-[#E9DFE2] bg-[#F8F5F0]">
-        <div className="flex items-center space-x-2 text-xs text-[#776C70]">
-          <ShieldCheck className="w-4 h-4 text-[#28794B]" />
-          <span>Local SQLite Secured</span>
-        </div>
-        <div className="text-[11px] text-[#776C70] mt-1">
-          GST Ready (MP State 23)
+      <div className="p-4 border-t border-[#E9DFE2] bg-[#F8F5F0] space-y-2.5">
+        <a
+          href="/"
+          target="_blank"
+          rel="noreferrer"
+          className="w-full px-3 py-2 bg-[#681C32] hover:bg-[#451222] text-white rounded-lg text-xs font-bold flex items-center justify-between transition-colors shadow-xs"
+        >
+          <span className="flex items-center space-x-1.5">
+            <Globe className="w-3.5 h-3.5 text-amber-300" />
+            <span>Open Customer Site</span>
+          </span>
+          <ExternalLink className="w-3.5 h-3.5" />
+        </a>
+        <div>
+          <div className="flex items-center space-x-2 text-xs text-[#776C70]">
+            <ShieldCheck className="w-4 h-4 text-[#28794B]" />
+            <span>Local SQLite Secured</span>
+          </div>
+          <div className="text-[11px] text-[#776C70] mt-0.5">
+            GST Ready (MP State 23)
+          </div>
         </div>
       </div>
     </aside>

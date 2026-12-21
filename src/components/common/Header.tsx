@@ -45,7 +45,7 @@ export const Header: React.FC = () => {
           </div>
           <p className="text-xs text-[#776C70] hidden md:block">
             {settings?.tagline ? `${settings.tagline} • ` : 'Ethnic Wear For Every You • '}
-            {settings?.address || '1673, Sadashiv Niwas, Gorakhpur, Jabalpur'}
+            {settings?.address || '1673, Sadashiv Niwas, Near Khatushyam Mandir, Gorakhpur Road, Jabalpur, MP - 482001'}
           </p>
         </div>
       </div>

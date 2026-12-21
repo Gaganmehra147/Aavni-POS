@@ -32,6 +32,39 @@ export interface StoreSettings {
   default_print_format: 'thermal-80' | 'thermal-58' | 'a4';
   tax_calculation_mode: 'exclusive' | 'inclusive';
   allow_negative_stock: number;
+  whatsapp_number?: string;
+  meta_pixel_id?: string;
+  hero_title?: string;
+  hero_subtitle?: string;
+  hero_banner_url?: string;
+  google_maps_url?: string;
+  cloudinary_cloud_name?: string;
+  cloudinary_upload_preset?: string;
+  razorpay_key_id?: string;
+  razorpay_key_secret?: string;
+  razorpay_webhook_secret?: string;
+  razorpay_multi_currency?: number;
+  enable_partial_cod?: number;
+  token_advance_amount?: number;
+  enable_full_cod?: number;
+  domestic_shipping_inr?: number;
+  shiprocket_email?: string;
+  shiprocket_password?: string;
+  pickup_pincode?: string;
+  pickup_location_name?: string;
+  iec_code?: string;
+  gst_lut_number?: string;
+  enable_international?: number;
+  intl_shipping_flat_inr?: number;
+  intl_free_above_inr?: number;
+  usd_rate?: number;
+  cad_rate?: number;
+  gbp_rate?: number;
+  eur_rate?: number;
+  aed_rate?: number;
+  currency_rates?: Record<string, number>;
+  exchange_rates_json?: string;
+  exchange_rates_updated_at?: string;
 }
 
 export interface Category {
@@ -66,6 +99,7 @@ export interface ProductVariant {
   selling_price: number;
   mrp?: number;
   stock_quantity: number;
+  reserved_quantity?: number;
   reorder_threshold: number;
   is_active: number;
   // Attached in search:
@@ -92,9 +126,57 @@ export interface Product {
   supplier_id?: number;
   supplier_name?: string;
   image_url?: string;
+  show_online?: number;
+  is_featured?: number;
+  online_price?: number;
+  gallery_images?: string[];
+  video_url?: string;
+  alteration_note?: string;
+  occasion?: string;
+  pattern_print?: string;
+  sleeve_length?: string;
+  neck_style?: string;
+  badge_type?: 'BEST_SELLER' | 'TRENDING' | 'NEW_ARRIVAL' | 'SIGNATURE';
+  weight_kg?: number;
+  rating_avg?: number;
+  review_count?: number;
   total_stock?: number;
   variant_count?: number;
   variants: ProductVariant[];
+}
+
+export interface ProductReview {
+  id: number;
+  product_id: number;
+  customer_id?: number;
+  reviewer_name: string;
+  reviewer_city?: string;
+  rating: number;
+  title?: string;
+  comment: string;
+  photo_url?: string;
+  is_verified_purchase: number;
+  is_approved: number;
+  created_at: string;
+}
+
+export interface OnlineInquiry {
+  id: number;
+  product_id?: number;
+  variant_id?: number;
+  product_name?: string;
+  design_code?: string;
+  selected_size?: string;
+  selected_color?: string;
+  price?: number;
+  customer_name: string;
+  customer_phone: string;
+  city?: string;
+  inquiry_type: 'VIDEO_CALL' | 'SHOWROOM_VISIT' | 'HOME_DELIVERY';
+  preferred_date?: string;
+  notes?: string;
+  status: 'NEW' | 'CONTACTED' | 'CONVERTED' | 'CLOSED';
+  created_at: string;
 }
 
 export interface Customer {
@@ -106,10 +188,89 @@ export interface Customer {
   city?: string;
   state?: string;
   state_code?: string;
+  country?: string;
   gstin?: string;
   credit_balance: number;
+  notes?: string;
+  tags?: string;
+  wedding_date?: string;
+  measurements_json?: string;
+  source?: string;
+  last_contacted_at?: string;
   total_bills?: number;
   total_spent?: number;
+  online_orders_count?: number;
+  online_spent?: number;
+  inquiries_count?: number;
+}
+
+export interface OnlineOrderItem {
+  id?: number;
+  order_id?: number;
+  product_id: number;
+  variant_id: number;
+  product_name: string;
+  design_code: string;
+  size: string;
+  color: string;
+  hsn_code?: string;
+  gst_rate?: number;
+  quantity: number;
+  unit_price_inr: number;
+  line_total_inr: number;
+  custom_size_note?: string;
+}
+
+export interface OnlineOrder {
+  id: number;
+  order_number: string;
+  customer_id?: number;
+  customer_name: string;
+  customer_phone: string;
+  customer_email?: string;
+  shipping_address: string;
+  city: string;
+  state?: string;
+  pincode?: string;
+  country: string;
+  is_international: number;
+  currency_code: string;
+  subtotal_inr: number;
+  discount_inr: number;
+  coupon_code?: string;
+  shipping_inr: number;
+  tax_total_inr: number;
+  grand_total_inr: number;
+  payment_method: 'PREPAID' | 'PARTIAL_COD' | 'COD';
+  paid_amount_inr: number;
+  balance_due_inr: number;
+  payment_status: 'PENDING' | 'TOKEN_PAID' | 'PAID' | 'FAILED';
+  razorpay_order_id?: string;
+  razorpay_payment_id?: string;
+  order_status: 'NEW' | 'CONFIRMED' | 'ALTERATION' | 'PACKED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED' | 'RTO';
+  courier_provider?: string;
+  shiprocket_order_id?: string;
+  shiprocket_shipment_id?: string;
+  awb_code?: string;
+  courier_name?: string;
+  tracking_url?: string;
+  label_url?: string;
+  custom_measurements?: string;
+  notes?: string;
+  invoice_id?: number;
+  created_at: string;
+  items?: OnlineOrderItem[];
+}
+
+export interface Coupon {
+  id: number;
+  code: string;
+  discount_type: 'PERCENT' | 'FLAT';
+  discount_value: number;
+  min_order_inr: number;
+  max_discount_inr?: number;
+  is_active: number;
+  expires_at?: string;
 }
 
 export interface CartItem {

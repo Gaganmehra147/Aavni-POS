@@ -20,8 +20,25 @@
   --color-error: #B42332;
 
   --font-serif: 'Cinzel', serif;
+  --font-editorial: 'Playfair Display', Georgia, serif;
+  --font-outfit: 'Outfit', sans-serif;
   --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
+}
+
+@keyframes aavni-marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-aavni-marquee {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: aavni-marquee 28s linear infinite;
+}
+
+.animate-aavni-marquee:hover {
+  animation-play-state: paused;
 }
 
 :root {
