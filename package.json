@@ -2,13 +2,15 @@
   "name": "aavni-pos",
   "version": "1.0.0",
   "type": "module",
+  "main": "server.js",
   "scripts": {
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",
     "dev": "concurrently -n \"API,VITE\" -c \"magenta,cyan\" \"npm run dev:server\" \"npm run dev:client\"",
     "build:client": "vite build",
-    "build": "vite build",
-    "start": "tsx server/index.ts",
+    "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/index.js",
+    "build": "npm run build:client && npm run build:server",
+    "start": "node server.js",
     "test": "tsx --test test/pos.test.ts"
   },
   "keywords": [],
