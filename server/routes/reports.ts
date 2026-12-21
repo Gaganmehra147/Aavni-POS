@@ -138,11 +138,11 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
 
     const salesTrend = await queryAll(`
       SELECT 
-        COALESCE(date(datetime(invoice_date, '+05:30')), date(invoice_date)) as sale_date,
-        COUNT(id) as bills,
-        COALESCE(SUM(grand_total), 0) as total_sales
-      FROM invoices
-      WHERE status = 'COMPLETED' AND ${invoiceDateFilter}
+        COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) as sale_date,
+        COUNT(i.id) as bills,
+        COALESCE(SUM(i.grand_total), 0) as total_sales
+      FROM invoices i
+      WHERE i.status = 'COMPLETED' AND ${invoiceDateFilter}
       GROUP BY sale_date
       ORDER BY sale_date ASC
     `, [startDate, endDate]);

@@ -26,9 +26,11 @@ export const ReportsScreen: React.FC = () => {
   const [gstData, setGstData] = useState<any>(null);
   const [profitLossData, setProfitLossData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   const fetchReports = async () => {
     setLoading(true);
+    setReportError(null);
     try {
       let queryParams = `range=${range}`;
       if (range === 'custom' && startDate && endDate) {
@@ -44,8 +46,9 @@ export const ReportsScreen: React.FC = () => {
       setDashboardData(dash);
       setGstData(gst);
       setProfitLossData(pl);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      setReportError(e?.message || 'Failed to load live reports');
     } finally {
       setLoading(false);
     }
@@ -154,6 +157,12 @@ export const ReportsScreen: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {reportError && (
+        <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-[#B42332]">
+          Report Error: {reportError}
+        </div>
+      )}
 
       {/* Date Filter Bar */}
       <div className="p-3.5 bg-white rounded-2xl border border-[#E9DFE2] shadow-xs flex flex-wrap items-center justify-between gap-3">

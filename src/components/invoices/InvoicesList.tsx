@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Invoice } from '../../types';
 import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { formatINR } from '../../lib/currency';
 import { formatDeviceDate, formatDeviceTime } from '../../lib/datetime';
-import { Receipt, Search, Printer, Calendar, Download, Eye } from 'lucide-react';
+import { Receipt, Search, Printer, Calendar, Download, Eye, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 interface InvoicesListProps {
   onPrintThermal: (id: number) => void;
@@ -11,11 +12,15 @@ interface InvoicesListProps {
 }
 
 export const InvoicesList: React.FC<InvoicesListProps> = ({ onPrintThermal, onPrintA4 }) => {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchInvoices = async () => {
     setLoading(true);
@@ -38,6 +43,26 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({ onPrintThermal, onPr
     const t = setTimeout(fetchInvoices, 200);
     return () => clearTimeout(t);
   }, [search, startDate, endDate]);
+
+  const handleDeleteInvoice = async (inv: Invoice) => {
+    if (!isAdmin) return;
+    const confirmed = window.confirm(
+      `Delete false bill ${inv.invoice_number} (${inv.customer_name} • ${formatINR(inv.grand_total)})?\n\nIsse ye bill revenue/reports se hat jayega aur sold items ka stock wapas add ho jayega.`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(inv.id);
+    setBanner(null);
+    try {
+      const res = await api.delete<{ message: string }>(`/invoices/${inv.id}`);
+      setInvoices((prev) => prev.filter((row) => row.id !== inv.id));
+      setBanner({ type: 'success', text: res.message || `Invoice ${inv.invoice_number} deleted.` });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err.message || 'Failed to delete invoice' });
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const handleExportCSV = () => {
     if (invoices.length === 0) return;
@@ -94,6 +119,23 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({ onPrintThermal, onPr
       </div>
 
       {/* Filter Bar */}
+      {banner && (
+        <div
+          className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+            banner.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-red-50 border-red-200 text-red-700'
+          }`}
+        >
+          {banner.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{banner.text}</span>
+        </div>
+      )}
+
       <div className="p-4 bg-white rounded-xl border border-[#E9DFE2] shadow-xs flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[240px]">
           <Search className="w-4 h-4 text-[#776C70] absolute left-3 top-2.5" />
@@ -182,6 +224,18 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({ onPrintThermal, onPr
                         >
                           A4 Tax Bill
                         </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            disabled={deletingId === inv.id}
+                            onClick={() => handleDeleteInvoice(inv)}
+                            title="Delete false invoice (Admin only)"
+                            className="px-2 py-1 bg-red-50 border border-red-200 text-[#B42332] hover:bg-[#B42332] hover:text-white rounded text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>{deletingId === inv.id ? '...' : 'Delete'}</span>
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
