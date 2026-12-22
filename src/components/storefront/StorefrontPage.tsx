@@ -15,6 +15,7 @@ import {
 import { StorefrontChrome, useStorefrontData } from './StorefrontChrome';
 import { MissaraProductCard } from './MissaraProductCard';
 import { getPortraitObjectPosition, getWhatsappUrl, navigateTo } from './storefrontUtils';
+import { usePageSeo } from './seoMeta';
 
 const HERO_SLIDES = [
   {
@@ -181,6 +182,13 @@ const QUICK_STYLE_PILLS = [
 
 export const StorefrontPage: React.FC = () => {
   const sf = useStorefrontData();
+  usePageSeo({
+    title: 'AAVNI ETHNICWEAR — Luxury Bridal & Partywear Couture | Jabalpur & Worldwide',
+    description:
+      'Shop handcrafted bridal lehengas, partywear gowns, velvet mirrorwork outfits, kaftaans, co-ord sets & Banarasi sarees starting ₹4,999. Express delivery across India, Canada, USA, UK & UAE.',
+    canonicalPath: '/',
+    ogImage: sf.config?.hero_banner_url || '/banners/hero-lehenga.jpg',
+  });
   const [heroIdx, setHeroIdx] = useState(0);
   const [activeTab, setActiveTab] = useState<(typeof CURATED_TABS)[number]['key']>('BEST_SELLER');
   const [testimonialIdx, setTestimonialIdx] = useState(0);

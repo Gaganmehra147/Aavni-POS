@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /shop
+Allow: /product/
+Allow: /policies
+Allow: /track-order
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
+Disallow: /account
+
+Sitemap: https://aavni.international/sitemap.xml

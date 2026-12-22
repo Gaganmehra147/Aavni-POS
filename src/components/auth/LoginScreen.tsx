@@ -4,8 +4,8 @@ import { Lock, User as UserIcon, AlertCircle, Sparkles, Globe, ExternalLink } fr
 
 export const LoginScreen: React.FC = () => {
   const { login, settings } = useAuth();
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('Admin@123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -20,11 +20,6 @@ export const LoginScreen: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const setQuickRole = (u: string, p: string) => {
-    setUsername(u);
-    setPassword(p);
   };
 
   return (
@@ -61,6 +56,7 @@ export const LoginScreen: React.FC = () => {
                 <input
                   type="text"
                   required
+                  autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 bg-[#F8F5F0] border border-[#E9DFE2] rounded-lg text-sm text-[#30262A] focus:outline-none focus:border-[#681C32] focus:bg-white transition-all"
@@ -78,6 +74,7 @@ export const LoginScreen: React.FC = () => {
                 <input
                   type="password"
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 bg-[#F8F5F0] border border-[#E9DFE2] rounded-lg text-sm text-[#30262A] focus:outline-none focus:border-[#681C32] focus:bg-white transition-all"
@@ -95,43 +92,10 @@ export const LoginScreen: React.FC = () => {
             </button>
           </form>
 
-          {/* Quick Demo Switcher */}
-          <div className="mt-8 pt-6 border-t border-[#E9DFE2]">
-            <div className="text-xs font-bold text-[#776C70] uppercase tracking-wider mb-2 flex items-center justify-between">
-              <span>Quick Login Credentials:</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setQuickRole('admin', 'Admin@123')}
-                className="px-2 py-2 text-xs border border-[#E9DFE2] rounded-lg text-[#30262A] hover:bg-[#F6EBF0] hover:border-[#681C32] font-medium text-center transition-colors"
-              >
-                <div className="font-bold text-[#681C32]">Admin</div>
-                <div className="text-[10px] text-[#776C70]">Store Owner</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setQuickRole('manager', 'Manager@123')}
-                className="px-2 py-2 text-xs border border-[#E9DFE2] rounded-lg text-[#30262A] hover:bg-[#F6EBF0] hover:border-[#681C32] font-medium text-center transition-colors"
-              >
-                <div className="font-bold text-[#681C32]">Manager</div>
-                <div className="text-[10px] text-[#776C70]">Supervisor</div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setQuickRole('cashier', 'Cashier@123')}
-                className="px-2 py-2 text-xs border border-[#E9DFE2] rounded-lg text-[#30262A] hover:bg-[#F6EBF0] hover:border-[#681C32] font-medium text-center transition-colors"
-              >
-                <div className="font-bold text-[#681C32]">Cashier</div>
-                <div className="text-[10px] text-[#776C70]">Billing Staff</div>
-              </button>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-[#E9DFE2] text-center">
-              <span className="text-[11px] font-semibold text-[#776C70]">
-                Aavni Admin, 360° CRM & Private POS Portal
-              </span>
-            </div>
+          <div className="mt-6 pt-4 border-t border-[#E9DFE2] text-center">
+            <span className="text-[11px] font-semibold text-[#776C70]">
+              Aavni Admin, 360° CRM &amp; Private POS Portal
+            </span>
           </div>
         </div>
       </div>

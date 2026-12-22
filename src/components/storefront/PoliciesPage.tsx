@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ShieldCheck, MapPin, Phone, Mail, MessageCircle } from 'lucide-react';
+import { usePageSeo } from './seoMeta';
 
 export const PoliciesPage: React.FC = () => {
+  usePageSeo({
+    title: 'Showroom Location, Worldwide Shipping & Exchange Policies | AAVNI ETHNICWEAR',
+    description:
+      'Visit AAVNI ETHNICWEAR at 1673 Sadashiv Niwas, Near Khatushyam Mandir, Gorakhpur Road, Jabalpur or order worldwide with Shiprocket & DHL/FedEx express delivery.',
+    canonicalPath: '/policies',
+  });
   const [config, setConfig] = useState<any>(null);
 
   useEffect(() => {

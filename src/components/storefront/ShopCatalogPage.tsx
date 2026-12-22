@@ -11,6 +11,7 @@ import {
 import { StorefrontChrome, useStorefrontData } from './StorefrontChrome';
 import { MissaraProductCard } from './MissaraProductCard';
 import { getProductAvailableSizes, getProductColors, getProductPricing } from './storefrontUtils';
+import { usePageSeo } from './seoMeta';
 
 const BUDGET_BUCKETS = [
   { id: 'under-6k', label: 'Under ₹6,000', min: 0, max: 6000 },
@@ -33,6 +34,23 @@ export const ShopCatalogPage: React.FC = () => {
   const [selectedNecks, setSelectedNecks] = useState<string[]>([]);
   const [selectedBudgetId, setSelectedBudgetId] = useState<string>('');
   const [sortBy, setSortBy] = useState<'featured' | 'newest' | 'price-asc' | 'price-desc' | 'rating'>('featured');
+
+  const seoLabel = [
+    selectedOccasions.join(', '),
+    selectedCategories.join(', '),
+    selectedFabrics.join(', '),
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  usePageSeo({
+    title: seoLabel
+      ? `${seoLabel} — Shop Couture | AAVNI ETHNICWEAR`
+      : 'Shop Bridal Lehengas, Partywear, Sarees, Kaftaan & Co-ord Sets | AAVNI ETHNICWEAR',
+    description:
+      'Browse handcrafted Indian bridal lehengas, partywear dresses, mirrorwork velvet suits, kaftaans, co-ord sets & sarees with shipping across India, Canada, USA, UK & UAE.',
+    canonicalPath: '/shop',
+  });
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   // Collapsible filter sections

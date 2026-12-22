@@ -25,6 +25,7 @@ import { ProductDetailPage } from './components/storefront/ProductDetailPage';
 import { CustomerAccountPage } from './components/storefront/CustomerAccountPage';
 import { TrackOrderPage } from './components/storefront/TrackOrderPage';
 import { PoliciesPage } from './components/storefront/PoliciesPage';
+import { usePageSeo } from './components/storefront/seoMeta';
 
 export const App: React.FC = () => {
   const [, setRouteTick] = useState(0);
@@ -51,6 +52,12 @@ export const App: React.FC = () => {
     pathname === '/admin' ||
     pathname.startsWith('/admin/') ||
     urlParams.get('view') === 'admin';
+
+  usePageSeo({
+    title: 'Admin & POS Portal — AAVNI ETHNICWEAR',
+    noIndex: true,
+    enabled: isAdminPortal,
+  });
 
   if (!isAdminPortal) {
     const itemParam = urlParams.get('item');

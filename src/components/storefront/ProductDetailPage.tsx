@@ -28,6 +28,7 @@ import {
   getWhatsappUrl,
   navigateTo,
 } from './storefrontUtils';
+import { usePageSeo } from './seoMeta';
 
 interface ProductDetailPageProps {
   designCode: string;
@@ -66,6 +67,53 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ designCode
 
   const images = useMemo(() => (product ? getProductImages(product) : []), [product]);
   const sizes = useMemo(() => (product ? getProductAvailableSizes(product) : ['S', 'M', 'L', 'XL']), [product]);
+
+  const productSchema = useMemo(() => {
+    if (!product) return null;
+    const { selling } = getProductPricing(product);
+    const totalStock = (product.variants || []).reduce(
+      (sum, v) => sum + Math.max(0, Number(v.stock_quantity) || 0),
+      0
+    );
+    const firstImg = images[0] || '/banners/hero-lehenga.jpg';
+    const absImg = /^https?:\/\//i.test(firstImg)
+      ? firstImg
+      : `https://aavni.international${firstImg.startsWith('/') ? '' : '/'}${firstImg}`;
+
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: product.name,
+      sku: product.design_code,
+      image: [absImg],
+      description:
+        product.description ||
+        `${product.name} (${product.design_code}) crafted in ${product.fabric || 'luxury fabric'} at AAVNI ETHNICWEAR Jabalpur.`,
+      brand: { '@type': 'Brand', name: 'AAVNI ETHNICWEAR' },
+      category: product.category_name || 'Women Ethnicwear',
+      offers: {
+        '@type': 'Offer',
+        url: `https://aavni.international/product/${encodeURIComponent(product.design_code)}`,
+        priceCurrency: 'INR',
+        price: selling,
+        availability: totalStock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder',
+        seller: { '@type': 'Organization', name: 'AAVNI ETHNICWEAR' },
+      },
+    };
+  }, [product, images]);
+
+  usePageSeo({
+    title: product
+      ? `${product.name} | ${product.category_name || 'Designer Couture'} — AAVNI ETHNICWEAR`
+      : 'Couture Piece — AAVNI ETHNICWEAR',
+    description: product
+      ? product.description ||
+        `Buy ${product.name} (${product.design_code}) in ${product.fabric || 'luxury fabric'} at AAVNI ETHNICWEAR. Custom stitching & express delivery to India, Canada, USA, UK & UAE.`
+      : 'Handcrafted bridal & partywear couture by AAVNI ETHNICWEAR.',
+    canonicalPath: product ? `/product/${encodeURIComponent(product.design_code)}` : `/product/${encodeURIComponent(designCode || '')}`,
+    ogImage: images[0] || '/banners/hero-lehenga.jpg',
+    productSchema,
+  });
 
   const [activeMediaIdx, setActiveMediaIdx] = useState(0);
   const [showVideo, setShowVideo] = useState(false);

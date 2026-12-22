@@ -24,6 +24,12 @@ import paymentRoutes, { standardPaymentRoutes } from './routes/payments';
 import shippingRoutes from './routes/shipping';
 import crmRoutes from './routes/crm';
 import customerAuthRoutes from './routes/customerAuth';
+import {
+  generateRobotsTxt,
+  generateSitemapXml,
+  injectSeoTagsIntoHtml,
+  resolveSiteBaseUrl
+} from './services/seoService';
 
 dotenv.config();
 
@@ -96,14 +102,55 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Serve frontend in production build
+// Dynamic SEO: robots.txt & sitemap.xml
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send(generateRobotsTxt(resolveSiteBaseUrl(req)));
+});
+
+app.get('/sitemap.xml', async (req, res) => {
+  try {
+    const xml = await generateSitemapXml(resolveSiteBaseUrl(req));
+    res.type('application/xml').send(xml);
+  } catch (err: any) {
+    res.status(500).type('text/plain').send('Failed to generate sitemap');
+  }
+});
+
+// Serve frontend in production build (with per-route SEO meta & Product Schema injection)
 const clientDist = path.resolve(__dirname, '../dist');
 if (fs.existsSync(clientDist)) {
+  const indexHtmlPath = path.join(clientDist, 'index.html');
+  let cachedBaseHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf-8') : '';
+
+  app.get('/', async (req, res, next) => {
+    try {
+      if (!cachedBaseHtml && fs.existsSync(indexHtmlPath)) {
+        cachedBaseHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+      }
+      if (!cachedBaseHtml) return next();
+      const html = await injectSeoTagsIntoHtml(req, cachedBaseHtml);
+      res.type('html').send(html);
+    } catch {
+      res.sendFile(indexHtmlPath);
+    }
+  });
+
   app.use(express.static(clientDist));
-  app.use((req, res, next) => {
-    // If request has not been handled by an API route and is not an API route, send index.html
+
+  app.use(async (req, res, next) => {
     if (req.method === 'GET' && !req.path.startsWith('/api')) {
-      return res.sendFile(path.join(clientDist, 'index.html'));
+      try {
+        if (!cachedBaseHtml && fs.existsSync(indexHtmlPath)) {
+          cachedBaseHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+        }
+        if (cachedBaseHtml) {
+          const html = await injectSeoTagsIntoHtml(req, cachedBaseHtml);
+          return res.type('html').send(html);
+        }
+      } catch {
+        // fallback to plain static file
+      }
+      return res.sendFile(indexHtmlPath);
     }
     next();
   });
