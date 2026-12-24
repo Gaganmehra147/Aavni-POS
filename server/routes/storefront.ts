@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from '../middleware/auth';
 import { finalizeOnlineOrderInTx } from '../services/orderHelper';
 import { sendOrderEmailById, OrderEmailStage } from '../services/emailService';
 import { buildEffectiveRates, syncLiveExchangeRates } from '../services/currencyService';
+import { generateGoogleMerchantFeedXml, resolveSiteBaseUrl } from '../services/seoService';
 
 const router = Router();
 
@@ -94,6 +95,7 @@ router.get('/products', async (req: Request, res: Response) => {
         p.hsn_code, p.gst_rate, p.image_url, p.gallery_images, p.video_url,
         p.alteration_note, p.is_featured, p.online_price,
         p.occasion, p.pattern_print, p.sleeve_length, p.neck_style,
+        p.seo_title, p.seo_description, p.seo_keywords,
         COALESCE(p.badge_type, 'NEW_ARRIVAL') as badge_type,
         COALESCE(p.weight_kg, 1.2) as weight_kg,
         COALESCE(p.rating_avg, 4.9) as rating_avg,
@@ -649,6 +651,16 @@ router.get('/subscribers', requireAuth, async (_req: Request, res: Response) => 
     res.json({ subscribers });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Google Merchant Center / Shopping XML Product Feed
+router.get('/google-feed.xml', async (req: Request, res: Response) => {
+  try {
+    const xml = await generateGoogleMerchantFeedXml(resolveSiteBaseUrl(req));
+    res.type('application/xml').send(xml);
+  } catch (error: any) {
+    res.status(500).type('text/plain').send('Failed to generate product feed');
   }
 });
 

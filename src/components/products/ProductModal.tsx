@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { X, Plus, Trash2, Sparkles, Barcode, Percent, TrendingUp, Sparkle, Edit2, Check, Globe, Video, Image as ImageIcon, Upload } from 'lucide-react';
 import { WORLD_CURRENCIES, formatWorldCurrency } from '../storefront/worldCurrencies';
+import { buildProductSeoFields } from '../storefront/seoMeta';
 
 interface ProductModalProps {
   product?: any;
@@ -54,6 +55,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [neckStyle, setNeckStyle] = useState(product?.neck_style || '');
   const [badgeType, setBadgeType] = useState<string>(product?.badge_type || '');
   const [weightKg, setWeightKg] = useState<string>(product?.weight_kg ? String(product.weight_kg) : '1.2');
+  const [seoTitle, setSeoTitle] = useState<string>(product?.seo_title || '');
+  const [seoDescription, setSeoDescription] = useState<string>(product?.seo_description || '');
+  const [seoKeywords, setSeoKeywords] = useState<string>(product?.seo_keywords || '');
 
   // Supplier management state (Manual entry & Edit option)
   const [supplierList, setSupplierList] = useState<Supplier[]>(suppliers || []);
@@ -393,6 +397,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         neck_style: neckStyle.trim() || null,
         badge_type: badgeType || null,
         weight_kg: Number(weightKg) || 1.2,
+        seo_title: seoTitle.trim() || null,
+        seo_description: seoDescription.trim() || null,
+        seo_keywords: seoKeywords.trim() || null,
         variants
       };
 
@@ -1044,6 +1051,94 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 placeholder="Describe zardosi, mirror work, dupatta fabric, and occasion..."
                 className="w-full px-3 py-2 bg-white border border-[#E9DFE2] rounded-lg text-xs"
               />
+            </div>
+
+            {/* Per-Product Google SEO & Search Preview */}
+            <div className="p-3 bg-white rounded-xl border border-[#E9DFE2] space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#681C32] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Google SEO &amp; Keywords (For {designCode || 'This Piece'})</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const catName = categories.find((c) => c.id === categoryId)?.name || '';
+                    const gen = buildProductSeoFields({
+                      name,
+                      design_code: designCode,
+                      category_name: catName,
+                      fabric,
+                      occasion,
+                      pattern_print: patternPrint,
+                      description,
+                      price_inr: previewInrPrice,
+                    });
+                    setSeoTitle(gen.seoTitle);
+                    setSeoDescription(gen.seoDescription);
+                    setSeoKeywords(gen.seoKeywords);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#681C32] hover:bg-[#451222] text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Auto-Generate SEO</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-[#776C70] uppercase mb-1">
+                    SEO Page Title ({seoTitle.length}/70)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={70}
+                    value={seoTitle}
+                    onChange={(e) => setSeoTitle(e.target.value)}
+                    placeholder="Auto-generated if left blank"
+                    className="w-full px-2.5 py-1.5 bg-[#F8F5F0] border border-[#E9DFE2] rounded-lg text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#776C70] uppercase mb-1">
+                    SEO Target Keywords
+                  </label>
+                  <input
+                    type="text"
+                    value={seoKeywords}
+                    onChange={(e) => setSeoKeywords(e.target.value)}
+                    placeholder="bridal lehenga, partywear gown, jabalpur..."
+                    className="w-full px-2.5 py-1.5 bg-[#F8F5F0] border border-[#E9DFE2] rounded-lg text-xs"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block font-semibold text-[#776C70] uppercase mb-1">
+                    SEO Meta Description ({seoDescription.length}/160)
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={160}
+                    value={seoDescription}
+                    onChange={(e) => setSeoDescription(e.target.value)}
+                    placeholder="Auto-generated Google snippet if left blank"
+                    className="w-full px-2.5 py-1.5 bg-[#F8F5F0] border border-[#E9DFE2] rounded-lg text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-[#F8F5F0] border border-[#EFE4E8] space-y-0.5">
+                <div className="text-[10px] text-emerald-700 font-mono truncate">
+                  https://aavni.international/product/{encodeURIComponent(designCode || 'CODE')}
+                </div>
+                <div className="text-xs font-bold text-[#1a0dab] truncate">
+                  {seoTitle || `${name || 'Ethnicwear Piece'} — AAVNI ETHNICWEAR`}
+                </div>
+                <div className="text-[11px] text-[#545454] line-clamp-2">
+                  {seoDescription ||
+                    description ||
+                    `Buy ${name || 'handcrafted outfit'} at AAVNI ETHNICWEAR Jabalpur. Worldwide delivery across India, Canada, USA, UK & UAE.`}
+                </div>
+              </div>
             </div>
 
             {/* Photos Gallery Manager */}

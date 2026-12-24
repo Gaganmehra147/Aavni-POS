@@ -563,6 +563,9 @@ export async function initDatabase() {
   await ensureColumn('products', 'weight_kg', 'REAL DEFAULT 1.2');
   await ensureColumn('products', 'rating_avg', 'REAL DEFAULT 4.9');
   await ensureColumn('products', 'review_count', 'INTEGER DEFAULT 1');
+  await ensureColumn('products', 'seo_title', 'TEXT');
+  await ensureColumn('products', 'seo_description', 'TEXT');
+  await ensureColumn('products', 'seo_keywords', 'TEXT');
 
   await ensureColumn('product_variants', 'reserved_quantity', 'INTEGER DEFAULT 0');
 

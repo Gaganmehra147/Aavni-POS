@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { queryAll, queryOne, run, withTransaction } from '../db';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { buildProductSeoMetadata } from '../services/seoService';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -321,6 +322,9 @@ router.post('/', requireAuth, requireRole('admin', 'manager'), async (req: Reque
     neck_style,
     badge_type,
     weight_kg,
+    seo_title,
+    seo_description,
+    seo_keywords,
     variants
   } = req.body;
 
@@ -350,12 +354,31 @@ router.post('/', requireAuth, requireRole('admin', 'manager'), async (req: Reque
     const primaryImg = (image_url && String(image_url).trim()) || cleanGallery[0] || null;
 
     const newId = await withTransaction(async (tx) => {
+      const catRow = category_id
+        ? ((await tx.execute({ sql: 'SELECT name FROM categories WHERE id = ?', args: [category_id] })).rows[0] as any)
+        : null;
+      const firstPrice = Number(online_price) || Number(variants[0]?.selling_price) || 0;
+      const autoSeo = buildProductSeoMetadata({
+        name,
+        design_code,
+        category_name: catRow?.name,
+        fabric,
+        occasion,
+        pattern_print,
+        description,
+        price_inr: firstPrice
+      });
+      const finalSeoTitle = (seo_title && String(seo_title).trim()) || autoSeo.seoTitle;
+      const finalSeoDesc = (seo_description && String(seo_description).trim()) || autoSeo.seoDescription;
+      const finalSeoKw = (seo_keywords && String(seo_keywords).trim()) || autoSeo.seoKeywords;
+
       const prodInfo = await tx.execute({
         sql: `INSERT INTO products (
                 name, category_id, brand, design_code, description, fabric, hsn_code, gst_rate, supplier_id,
                 image_url, show_online, is_featured, online_price, gallery_images, video_url, alteration_note,
-                occasion, pattern_print, sleeve_length, neck_style, badge_type, weight_kg
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                occasion, pattern_print, sleeve_length, neck_style, badge_type, weight_kg,
+                seo_title, seo_description, seo_keywords
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           name.trim(),
           category_id || null,
@@ -378,7 +401,10 @@ router.post('/', requireAuth, requireRole('admin', 'manager'), async (req: Reque
           sleeve_length ? String(sleeve_length).trim() : null,
           neck_style ? String(neck_style).trim() : null,
           badge_type || 'NEW_ARRIVAL',
-          Number(weight_kg) || 1.2
+          Number(weight_kg) || 1.2,
+          finalSeoTitle,
+          finalSeoDesc,
+          finalSeoKw
         ]
       });
 
@@ -457,6 +483,9 @@ router.put('/:id', requireAuth, requireRole('admin', 'manager'), async (req: Req
     neck_style,
     badge_type,
     weight_kg,
+    seo_title,
+    seo_description,
+    seo_keywords,
     variants
   } = req.body;
 
@@ -467,13 +496,32 @@ router.put('/:id', requireAuth, requireRole('admin', 'manager'), async (req: Req
     const primaryImg = (image_url && String(image_url).trim()) || cleanGallery[0] || null;
 
     await withTransaction(async (tx) => {
+      const catRow = category_id
+        ? ((await tx.execute({ sql: 'SELECT name FROM categories WHERE id = ?', args: [category_id] })).rows[0] as any)
+        : null;
+      const firstPrice = Number(online_price) || (Array.isArray(variants) ? Number(variants[0]?.selling_price) : 0) || 0;
+      const autoSeo = buildProductSeoMetadata({
+        name,
+        design_code,
+        category_name: catRow?.name,
+        fabric,
+        occasion,
+        pattern_print,
+        description,
+        price_inr: firstPrice
+      });
+      const finalSeoTitle = (seo_title && String(seo_title).trim()) || autoSeo.seoTitle;
+      const finalSeoDesc = (seo_description && String(seo_description).trim()) || autoSeo.seoDescription;
+      const finalSeoKw = (seo_keywords && String(seo_keywords).trim()) || autoSeo.seoKeywords;
+
       await tx.execute({
         sql: `UPDATE products SET
                 name = ?, category_id = ?, brand = ?, design_code = ?, description = ?,
                 fabric = ?, hsn_code = ?, gst_rate = ?, supplier_id = ?, image_url = ?,
                 show_online = ?, is_featured = ?, online_price = ?, gallery_images = ?,
                 video_url = ?, alteration_note = ?,
-                occasion = ?, pattern_print = ?, sleeve_length = ?, neck_style = ?, badge_type = ?, weight_kg = ?
+                occasion = ?, pattern_print = ?, sleeve_length = ?, neck_style = ?, badge_type = ?, weight_kg = ?,
+                seo_title = ?, seo_description = ?, seo_keywords = ?
               WHERE id = ?`,
         args: [
           name,
@@ -498,6 +546,9 @@ router.put('/:id', requireAuth, requireRole('admin', 'manager'), async (req: Req
           neck_style ? String(neck_style).trim() : null,
           badge_type || 'NEW_ARRIVAL',
           Number(weight_kg) || 1.2,
+          finalSeoTitle,
+          finalSeoDesc,
+          finalSeoKw,
           productId
         ]
       });
@@ -566,6 +617,53 @@ router.put('/:id', requireAuth, requireRole('admin', 'manager'), async (req: Req
     });
 
     res.json({ message: 'Product updated successfully' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Bulk Auto-Generate SEO Metadata for Every Product Piece
+router.post('/bulk-auto-seo', requireAuth, requireRole('admin', 'manager'), async (req: Request, res: Response) => {
+  try {
+    const overwrite = Boolean(req.body?.overwrite);
+    const rows = await queryAll<any>(
+      `SELECT p.*, c.name as category_name, MIN(pv.selling_price) as min_price
+       FROM products p
+       LEFT JOIN categories c ON p.category_id = c.id
+       LEFT JOIN product_variants pv ON pv.product_id = p.id AND pv.is_active = 1
+       WHERE p.is_active = 1
+       GROUP BY p.id`
+    );
+
+    let updated = 0;
+    await withTransaction(async (tx) => {
+      for (const p of rows) {
+        const priceInr = Number(p.online_price) > 0 ? Number(p.online_price) : Number(p.min_price) || 0;
+        const auto = buildProductSeoMetadata({
+          name: p.name,
+          design_code: p.design_code,
+          category_name: p.category_name,
+          fabric: p.fabric,
+          occasion: p.occasion,
+          pattern_print: p.pattern_print,
+          description: p.description,
+          price_inr: priceInr
+        });
+
+        const nextTitle = overwrite ? auto.seoTitle : (p.seo_title || auto.seoTitle);
+        const nextDesc = overwrite ? auto.seoDescription : (p.seo_description || auto.seoDescription);
+        const nextKw = overwrite ? auto.seoKeywords : (p.seo_keywords || auto.seoKeywords);
+        const nextProdDesc = p.description && String(p.description).trim() ? p.description : auto.seoDescription;
+
+        await tx.execute({
+          sql: `UPDATE products SET seo_title = ?, seo_description = ?, seo_keywords = ?, description = ? WHERE id = ?`,
+          args: [nextTitle, nextDesc, nextKw, nextProdDesc, p.id]
+        });
+        updated++;
+      }
+    });
+
+    res.json({ updated, message: `Auto-SEO generated for ${updated} products!` });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

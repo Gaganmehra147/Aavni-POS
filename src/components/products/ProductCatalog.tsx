@@ -18,7 +18,8 @@ import {
   AlertTriangle,
   Upload,
   Globe,
-  ExternalLink
+  ExternalLink,
+  Sparkles
 } from 'lucide-react';
 
 export const ProductCatalog: React.FC = () => {
@@ -41,6 +42,24 @@ export const ProductCatalog: React.FC = () => {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [labelItems, setLabelItems] = useState<any[] | null>(null);
   const [selectedProductIds, setSelectedProductIds] = useState<number[]>([]);
+  const [bulkSeoBusy, setBulkSeoBusy] = useState(false);
+  const [seoBanner, setSeoBanner] = useState<string | null>(null);
+
+  const handleBulkAutoSeo = async () => {
+    setBulkSeoBusy(true);
+    setSeoBanner(null);
+    try {
+      const res = await api.post<{ updated: number; message: string }>('/products/bulk-auto-seo', {
+        overwrite: false
+      });
+      setSeoBanner(res.message || `SEO generated for ${res.updated} products!`);
+      await fetchCatalog();
+    } catch (e: any) {
+      setSeoBanner(e?.message || 'Failed to run bulk SEO');
+    } finally {
+      setBulkSeoBusy(false);
+    }
+  };
 
   const fetchCatalog = async () => {
     setLoading(true);
@@ -219,6 +238,17 @@ export const ProductCatalog: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleBulkAutoSeo}
+            disabled={bulkSeoBusy}
+            className="px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1.5 shadow-xs cursor-pointer transition-colors disabled:opacity-50"
+            title="Auto-generate Google SEO Titles, Descriptions & Keywords for every piece"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{bulkSeoBusy ? 'Generating SEO...' : 'Auto-SEO All Pieces'}</span>
+          </button>
+
           <a
             href="/"
             target="_blank"
@@ -273,6 +303,14 @@ export const ProductCatalog: React.FC = () => {
       </div>
 
       {/* Filter Toolbar */}
+      {seoBanner && (
+        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-semibold flex items-center justify-between">
+          <span>{seoBanner}</span>
+          <button type="button" onClick={() => setSeoBanner(null)} className="text-emerald-700 underline text-[11px]">
+            Dismiss
+          </button>
+        </div>
+      )}
       <div className="p-4 bg-white rounded-xl border border-[#E9DFE2] shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-3 flex-1 min-w-[280px]">
           <div className="relative flex-1">

@@ -3,11 +3,61 @@ import { useEffect } from 'react';
 export interface PageSeoOptions {
   title: string;
   description?: string;
+  keywords?: string;
   canonicalPath?: string;
   ogImage?: string;
   noIndex?: boolean;
   productSchema?: Record<string, any> | null;
   enabled?: boolean;
+}
+
+export function buildProductSeoFields(input: {
+  name: string;
+  design_code?: string | null;
+  category_name?: string | null;
+  fabric?: string | null;
+  occasion?: string | null;
+  pattern_print?: string | null;
+  description?: string | null;
+  price_inr?: number | null;
+}) {
+  const name = String(input.name || 'Designer Ethnicwear').trim();
+  const code = String(input.design_code || '').trim();
+  const cat = String(input.category_name || 'Designer Ethnicwear').trim();
+  const fabric = String(input.fabric || '').trim();
+  const occasion = String(input.occasion || '').trim();
+  const work = String(input.pattern_print || '').trim();
+  const price = Number(input.price_inr) > 0 ? `₹${Math.round(Number(input.price_inr)).toLocaleString('en-IN')}` : '';
+
+  const titleParts = [name];
+  if (cat && !name.toLowerCase().includes(cat.toLowerCase())) titleParts.push(cat);
+  const seoTitle = `${titleParts.join(' | ')} — AAVNI`.slice(0, 70);
+
+  const craftDesc = [fabric, work ? `${work} work` : '', occasion ? `for ${occasion}` : '']
+    .filter(Boolean)
+    .join(', ');
+  const customDesc = input.description && String(input.description).trim();
+  const rawDesc =
+    customDesc ||
+    `Buy ${name}${code ? ` (${code})` : ''}${craftDesc ? ` in ${craftDesc}` : ''}${
+      price ? ` at ${price}` : ''
+    } from AAVNI ETHNICWEAR Jabalpur. Custom fit & express shipping to India, Canada, USA, UK & UAE.`;
+  const seoDescription = rawDesc.slice(0, 158);
+
+  const kwSet = new Set(
+    [
+      name.toLowerCase(),
+      cat.toLowerCase(),
+      occasion ? `${occasion.toLowerCase()} wear` : '',
+      fabric ? `${fabric.toLowerCase()} ${cat.toLowerCase()}` : '',
+      work ? `${work.toLowerCase()} dress` : '',
+      `${name.toLowerCase()} online`,
+      `${cat.toLowerCase()} jabalpur`,
+      'aavni ethnicwear',
+      'indian bridal partywear canada usa uk uae',
+    ].filter((x) => x && x.length > 2)
+  );
+  return { seoTitle, seoDescription, seoKeywords: Array.from(kwSet).join(', ') };
 }
 
 const DEFAULT_BASE = 'https://aavni.international';
@@ -27,6 +77,7 @@ function upsertMeta(selector: string, attrs: Record<string, string>, content: st
 export function usePageSeo({
   title,
   description,
+  keywords,
   canonicalPath,
   ogImage,
   noIndex = false,
@@ -45,6 +96,10 @@ export function usePageSeo({
       upsertMeta('meta[name="description"]', { name: 'description' }, description);
       upsertMeta('meta[property="og:description"]', { property: 'og:description' }, description);
       upsertMeta('meta[name="twitter:description"]', { name: 'twitter:description' }, description);
+    }
+
+    if (keywords) {
+      upsertMeta('meta[name="keywords"]', { name: 'keywords' }, keywords);
     }
 
     upsertMeta(
@@ -88,5 +143,5 @@ export function usePageSeo({
     } else if (existingSchema) {
       existingSchema.remove();
     }
-  }, [enabled, title, description, canonicalPath, ogImage, noIndex, productSchema]);
+  }, [enabled, title, description, keywords, canonicalPath, ogImage, noIndex, productSchema]);
 }

@@ -140,6 +140,9 @@ export interface Product {
   weight_kg?: number;
   rating_avg?: number;
   review_count?: number;
+  seo_title?: string;
+  seo_description?: string;
+  seo_keywords?: string;
   total_stock?: number;
   variant_count?: number;
   variants: ProductVariant[];

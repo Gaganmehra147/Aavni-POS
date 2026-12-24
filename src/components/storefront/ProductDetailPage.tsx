@@ -28,7 +28,7 @@ import {
   getWhatsappUrl,
   navigateTo,
 } from './storefrontUtils';
-import { usePageSeo } from './seoMeta';
+import { buildProductSeoFields, usePageSeo } from './seoMeta';
 
 interface ProductDetailPageProps {
   designCode: string;
@@ -68,6 +68,32 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ designCode
   const images = useMemo(() => (product ? getProductImages(product) : []), [product]);
   const sizes = useMemo(() => (product ? getProductAvailableSizes(product) : ['S', 'M', 'L', 'XL']), [product]);
 
+  const autoSeo = useMemo(() => {
+    if (!product) return null;
+    const { selling } = getProductPricing(product);
+    return buildProductSeoFields({
+      name: product.name,
+      design_code: product.design_code,
+      category_name: product.category_name,
+      fabric: product.fabric,
+      occasion: product.occasion,
+      pattern_print: product.pattern_print,
+      description: product.description,
+      price_inr: selling,
+    });
+  }, [product]);
+
+  const resolvedTitle =
+    (product?.seo_title && product.seo_title.trim()) ||
+    autoSeo?.seoTitle ||
+    'Couture Piece — AAVNI ETHNICWEAR';
+  const resolvedDesc =
+    (product?.seo_description && product.seo_description.trim()) ||
+    autoSeo?.seoDescription ||
+    'Handcrafted bridal & partywear couture by AAVNI ETHNICWEAR.';
+  const resolvedKeywords =
+    (product?.seo_keywords && product.seo_keywords.trim()) || autoSeo?.seoKeywords;
+
   const productSchema = useMemo(() => {
     if (!product) return null;
     const { selling } = getProductPricing(product);
@@ -86,9 +112,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ designCode
       name: product.name,
       sku: product.design_code,
       image: [absImg],
-      description:
-        product.description ||
-        `${product.name} (${product.design_code}) crafted in ${product.fabric || 'luxury fabric'} at AAVNI ETHNICWEAR Jabalpur.`,
+      description: resolvedDesc,
       brand: { '@type': 'Brand', name: 'AAVNI ETHNICWEAR' },
       category: product.category_name || 'Women Ethnicwear',
       offers: {
@@ -100,17 +124,15 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ designCode
         seller: { '@type': 'Organization', name: 'AAVNI ETHNICWEAR' },
       },
     };
-  }, [product, images]);
+  }, [product, images, resolvedDesc]);
 
   usePageSeo({
-    title: product
-      ? `${product.name} | ${product.category_name || 'Designer Couture'} — AAVNI ETHNICWEAR`
-      : 'Couture Piece — AAVNI ETHNICWEAR',
-    description: product
-      ? product.description ||
-        `Buy ${product.name} (${product.design_code}) in ${product.fabric || 'luxury fabric'} at AAVNI ETHNICWEAR. Custom stitching & express delivery to India, Canada, USA, UK & UAE.`
-      : 'Handcrafted bridal & partywear couture by AAVNI ETHNICWEAR.',
-    canonicalPath: product ? `/product/${encodeURIComponent(product.design_code)}` : `/product/${encodeURIComponent(designCode || '')}`,
+    title: resolvedTitle,
+    description: resolvedDesc,
+    keywords: resolvedKeywords,
+    canonicalPath: product
+      ? `/product/${encodeURIComponent(product.design_code)}`
+      : `/product/${encodeURIComponent(designCode || '')}`,
     ogImage: images[0] || '/banners/hero-lehenga.jpg',
     productSchema,
   });
