@@ -20,7 +20,7 @@ export const ReportsScreen: React.FC = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [customApplied, setCustomApplied] = useState(false);
-  const [activeReportTab, setActiveReportTab] = useState<'DASHBOARD' | 'GST' | 'PROFIT_LOSS'>('DASHBOARD');
+  const [activeReportTab, setActiveReportTab] = useState<'DASHBOARD' | 'GST' | 'PROFIT_LOSS' | 'EXPENSES'>('DASHBOARD');
 
   const [dashboardData, setDashboardData] = useState<any>(null);
   const [gstData, setGstData] = useState<any>(null);
@@ -232,11 +232,12 @@ export const ReportsScreen: React.FC = () => {
       </div>
 
       {/* Report Tabs */}
-      <div className="flex border-b border-[#E9DFE2] space-x-4">
+      <div className="flex border-b border-[#E9DFE2] space-x-4 overflow-x-auto">
         {[
           { id: 'DASHBOARD', label: '1. Executive Sales Dashboard' },
           { id: 'GST', label: '2. GST & HSN Tax Register (GSTR Summary)' },
-          { id: 'PROFIT_LOSS', label: '3. Profit & Loss / Valuation' }
+          { id: 'PROFIT_LOSS', label: '3. Profit & Loss / Valuation' },
+          { id: 'EXPENSES', label: range === 'today' ? '4. Today Expense & Net Cash' : `4. ${activePeriod?.label || 'Period'} Expense & Cash` }
         ].map((t) => (
           <button
             key={t.id}
@@ -259,7 +260,7 @@ export const ReportsScreen: React.FC = () => {
         /* ================= EXECUTIVE DASHBOARD ================= */
         <div className="space-y-6">
           {/* Key Financial Metric Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
             <div className="bg-white p-4 rounded-2xl border border-[#E9DFE2] shadow-xs">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
                 Net Sales Revenue
@@ -298,13 +299,29 @@ export const ReportsScreen: React.FC = () => {
 
             <div className="bg-white p-4 rounded-2xl border border-[#E9DFE2] shadow-xs">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
-                Discounts & Refunds
+                Discounts &amp; Refunds
               </span>
               <div className="text-2xl font-bold font-mono text-[#B42332] mt-1">
                 {formatINR((metrics.discounts || 0) + (metrics.refundsTotal || 0))}
               </div>
               <div className="text-[11px] text-[#776C70] mt-1">
                 Refunds: {formatINR(metrics.refundsTotal)} ({metrics.returnsCount || 0})
+              </div>
+            </div>
+
+            <div
+              onClick={() => setActiveReportTab('EXPENSES')}
+              className="bg-[#FFF8F6] p-4 rounded-2xl border border-[#F0D8D8] shadow-xs cursor-pointer hover:border-[#681C32] transition-colors"
+              title="Click to inspect itemized expenses & cash deduction"
+            >
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#B42332] block">
+                {range === 'today' ? "Today's Expense" : `${activePeriod?.label || 'Period'} Expense`}
+              </span>
+              <div className="text-2xl font-bold font-mono text-[#B42332] mt-1">
+                {formatINR(metrics.totalExpenses || 0)}
+              </div>
+              <div className="text-[11px] text-[#30262A] font-semibold mt-1">
+                Drawer Cash: <span className="font-mono text-[#28794B]">{formatINR(metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0)}</span>
               </div>
             </div>
           </div>
@@ -320,11 +337,11 @@ export const ReportsScreen: React.FC = () => {
                 </span>
               </h3>
               {!dashboardData?.paymentBreakdown || dashboardData.paymentBreakdown.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#776C70]">
+                <div className="py-6 text-center text-xs text-[#776C70]">
                   No payment collections logged in this period.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {dashboardData.paymentBreakdown.map((p: any) => (
                     <div key={p.payment_mode} className="flex items-center justify-between p-3.5 rounded-xl bg-[#F8F5F0]">
                       <div className="flex items-center space-x-2">
@@ -338,6 +355,38 @@ export const ReportsScreen: React.FC = () => {
                   ))}
                 </div>
               )}
+
+              {/* Cash Drawer Carry-Forward & Expense Deduction Summary */}
+              <div className="mt-4 pt-3 border-t border-[#E9DFE2] space-y-2 text-xs">
+                <div className="flex justify-between text-[#776C70]">
+                  <span>Previous / Opening Drawer Cash:</span>
+                  <span className="font-mono font-bold text-[#30262A]">{formatINR(metrics.openingDrawerCash || 0)}</span>
+                </div>
+                <div className="flex justify-between text-[#776C70]">
+                  <span>+ Cash Collected ({range === 'today' ? 'Today' : activePeriod?.label}):</span>
+                  <span className="font-mono font-bold text-[#28794B]">+ {formatINR(metrics.cashCollected || 0)}</span>
+                </div>
+                {(metrics.cashRefunds || 0) > 0 && (
+                  <div className="flex justify-between text-[#B42332]">
+                    <span>- Cash Refunds:</span>
+                    <span className="font-mono font-bold">- {formatINR(metrics.cashRefunds || 0)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[#B42332]">
+                  <span>- {range === 'today' ? "Today's Cash Expense" : 'Period Cash Expense'} (Drawer Deducted):</span>
+                  <span className="font-mono font-bold">- {formatINR(metrics.cashExpenses || 0)}</span>
+                </div>
+                <div className="flex justify-between items-center p-3 rounded-xl bg-[#F6EBF0] text-[#681C32] font-bold">
+                  <span>Total Cash in Drawer (After Expense):</span>
+                  <span
+                    className={`font-mono text-base ${
+                      (metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0) < 0 ? 'text-[#B42332]' : 'text-[#681C32]'
+                    }`}
+                  >
+                    {formatINR(metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0)}
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Top Moving Ethnic Designs */}
@@ -562,7 +611,7 @@ export const ReportsScreen: React.FC = () => {
             )}
           </div>
         </div>
-      ) : (
+      ) : activeReportTab === 'PROFIT_LOSS' ? (
         /* ================= PROFIT & LOSS AND INVENTORY VALUATION ================= */
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Operating Profit & Loss */}
@@ -640,6 +689,120 @@ export const ReportsScreen: React.FC = () => {
             </div>
           </div>
         </div>
+      ) : (
+        /* ================= 4. TODAY EXPENSE & NET CASH RECONCILIATION ================= */
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+            <div className="bg-white p-4 rounded-2xl border border-[#E9DFE2] shadow-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
+                Previous Drawer Cash
+              </span>
+              <div className="text-2xl font-bold font-mono text-[#30262A] mt-1">
+                {formatINR(metrics.openingDrawerCash || 0)}
+              </div>
+              <div className="text-[11px] text-[#776C70] mt-1">
+                Carried forward balance
+              </div>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-[#E9DFE2] shadow-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
+                Cash Sales Collected
+              </span>
+              <div className="text-2xl font-bold font-mono text-[#28794B] mt-1">
+                + {formatINR(metrics.cashCollected || 0)}
+              </div>
+              {(metrics.cashRefunds || 0) > 0 && (
+                <div className="text-[11px] text-[#B42332] mt-1">
+                  Cash Refunds: - {formatINR(metrics.cashRefunds || 0)}
+                </div>
+              )}
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-[#E9DFE2] shadow-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
+                Cash Expenses Deducted
+              </span>
+              <div className="text-2xl font-bold font-mono text-[#B42332] mt-1">
+                - {formatINR(metrics.cashExpenses || 0)}
+              </div>
+              <div className="text-[11px] text-[#776C70] mt-1">
+                Digital/Bank Exp: {formatINR(metrics.nonCashExpenses || 0)}
+              </div>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-[#E9DFE2] shadow-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
+                Total Expenses ({activePeriod?.label})
+              </span>
+              <div className="text-2xl font-bold font-mono text-[#B42332] mt-1">
+                {formatINR(metrics.totalExpenses || 0)}
+              </div>
+              <div className="text-[11px] text-[#776C70] mt-1">
+                {metrics.expenseCount || 0} entries logged
+              </div>
+            </div>
+            <div className="bg-[#F6EBF0] p-4 rounded-2xl border border-[#E9DFE2] shadow-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#681C32] block">
+                Total Cash in Drawer
+              </span>
+              <div
+                className={`text-2xl font-bold font-mono mt-1 ${
+                  (metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0) < 0 ? 'text-[#B42332]' : 'text-[#681C32]'
+                }`}
+              >
+                {formatINR(metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0)}
+              </div>
+              <div className="text-[11px] text-[#776C70] mt-1">
+                Prev + Sales - Refunds - Cash Exp
+              </div>
+            </div>
+          </div>
+
+        <div className="bg-white rounded-2xl border border-[#E9DFE2] shadow-xs overflow-hidden">
+          <div className="p-4 bg-[#F8F5F0] border-b border-[#E9DFE2] font-bold text-xs text-[#30262A] flex items-center justify-between">
+            <span>Itemized Expenses ({activePeriod?.label})</span>
+            <span className="text-[11px] text-[#776C70] font-normal">
+              {activePeriod?.startDate} {activePeriod?.startDate !== activePeriod?.endDate && `→ ${activePeriod?.endDate}`}
+            </span>
+          </div>
+          {!dashboardData?.periodExpenses || dashboardData.periodExpenses.length === 0 ? (
+            <div className="p-10 text-center text-xs text-[#776C70]">
+              No expenses recorded for this period.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-white border-b text-[10px] font-bold text-[#776C70] uppercase">
+                    <th className="p-3">Date</th>
+                    <th className="p-3">Category</th>
+                    <th className="p-3">Description</th>
+                    <th className="p-3">Mode</th>
+                    <th className="p-3">Recorded By</th>
+                    <th className="p-3 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E9DFE2]">
+                  {dashboardData.periodExpenses.map((e: any) => (
+                    <tr key={e.id} className="hover:bg-[#FDFBFA]">
+                      <td className="p-3 font-mono text-[#776C70]">{e.expense_date}</td>
+                      <td className="p-3">
+                        <span className="font-bold text-[11px] px-2 py-0.5 rounded bg-[#F6EBF0] text-[#681C32]">
+                          {e.category}
+                        </span>
+                      </td>
+                      <td className="p-3 font-medium text-[#30262A]">{e.description || '-'}</td>
+                      <td className="p-3 font-bold uppercase text-[11px]">{e.payment_mode}</td>
+                      <td className="p-3 text-[#776C70]">{e.recorded_by_name || 'Staff'}</td>
+                      <td className="p-3 text-right font-mono font-bold text-[#B42332]">
+                        - {formatINR(e.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
       )}
     </div>
   );

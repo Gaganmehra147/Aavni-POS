@@ -1,13 +1,44 @@
 import React, { useState, useEffect } from 'react';
 import { CashSession } from '../../types';
 import { api } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 import { formatINR } from '../../lib/currency';
-import { Wallet, Plus, Lock, Unlock, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Wallet, Plus, Lock, Unlock, AlertCircle, CheckCircle2, Calendar, Trash2 } from 'lucide-react';
+
+function getLocalYmd(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 export const ExpensesCashScreen: React.FC = () => {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [activeTab, setActiveTab] = useState<'EXPENSES' | 'DRAWER'>('EXPENSES');
   const [expenses, setExpenses] = useState<any[]>([]);
+  const [expSummary, setExpSummary] = useState<{
+    totalExpenses: number;
+    cashExpenses: number;
+    nonCashExpenses: number;
+    count: number;
+  }>({ totalExpenses: 0, cashExpenses: 0, nonCashExpenses: 0, count: 0 });
+  const [dailyCashSummary, setDailyCashSummary] = useState<{
+    date: string;
+    openingDrawerCash?: number;
+    cashSales: number;
+    cashRefunds: number;
+    cashExpenses: number;
+    periodNetCash?: number;
+    netCash: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Calendar / Daily filter state (defaults to Today)
+  const [dateFilterMode, setDateFilterMode] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom' | 'all'>('today');
+  const [selectedDate, setSelectedDate] = useState<string>(() => getLocalYmd(0));
 
   // New Expense form
   const [showAddExpense, setShowAddExpense] = useState(false);
@@ -15,7 +46,7 @@ export const ExpensesCashScreen: React.FC = () => {
   const [expAmount, setExpAmount] = useState<number>(0);
   const [expMode, setExpMode] = useState('CASH');
   const [expDesc, setExpDesc] = useState('');
-  const [expDate, setExpDate] = useState(new Date().toISOString().split('T')[0]);
+  const [expDate, setExpDate] = useState<string>(() => getLocalYmd(0));
 
   // Cash Session Drawer
   const [session, setSession] = useState<CashSession | null>(null);
@@ -26,18 +57,47 @@ export const ExpensesCashScreen: React.FC = () => {
   const [closeRemarks, setCloseRemarks] = useState('');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const resolveExpenseDateQuery = () => {
+    const today = getLocalYmd(0);
+    if (dateFilterMode === 'today') return { start_date: today, end_date: today };
+    if (dateFilterMode === 'yesterday') {
+      const y = getLocalYmd(-1);
+      return { start_date: y, end_date: y };
+    }
+    if (dateFilterMode === 'week') return { start_date: getLocalYmd(-6), end_date: today };
+    if (dateFilterMode === 'month') {
+      const now = new Date();
+      const ms = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      return { start_date: ms, end_date: today };
+    }
+    if (dateFilterMode === 'custom' && selectedDate) {
+      return { start_date: selectedDate, end_date: selectedDate };
+    }
+    return {};
+  };
+
   const fetchData = async () => {
     setLoading(true);
     try {
+      const q = resolveExpenseDateQuery();
+      const qs = new URLSearchParams();
+      if (q.start_date) qs.set('start_date', q.start_date);
+      if (q.end_date) qs.set('end_date', q.end_date);
+      const expUrl = `/expenses${qs.toString() ? `?${qs.toString()}` : ''}`;
+
       const [expRes, sessRes] = await Promise.all([
-        api.get<{ expenses: any[] }>('/expenses'),
-        api.get<{ session: CashSession | null; liveSummary: any }>('/expenses/cash-session/current')
+        api.get<{ expenses: any[]; summary?: any; dailyCashSummary?: any }>(expUrl),
+        api.get<{ session: CashSession | null; liveSummary: any; suggestedOpeningCash?: number }>('/expenses/cash-session/current')
       ]);
       setExpenses(expRes.expenses || []);
+      if (expRes.summary) setExpSummary(expRes.summary);
+      if (expRes.dailyCashSummary) setDailyCashSummary(expRes.dailyCashSummary);
       setSession(sessRes.session);
       setLiveSummary(sessRes.liveSummary);
-      if (sessRes.liveSummary?.expectedCash) {
+      if (sessRes.liveSummary?.expectedCash !== undefined) {
         setCountedCash(sessRes.liveSummary.expectedCash);
+      } else if (!sessRes.session && sessRes.suggestedOpeningCash !== undefined) {
+        setOpenCashAmount(sessRes.suggestedOpeningCash);
       }
     } catch (e) {
       console.error(e);
@@ -48,7 +108,21 @@ export const ExpensesCashScreen: React.FC = () => {
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [dateFilterMode, selectedDate]);
+
+  const handleDeleteExpense = async (id: number, desc: string, amt: number) => {
+    if (!isAdmin) return;
+    if (!confirm(`Delete expense "${desc || 'Expense'}" (${formatINR(amt)})?\n\nCash drawer & report balance will update immediately.`)) {
+      return;
+    }
+    try {
+      const res = await api.delete<{ message: string }>(`/expenses/${id}`);
+      setMessage({ type: 'success', text: res.message || 'Expense deleted' });
+      fetchData();
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message || 'Failed to delete expense' });
+    }
+  };
 
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,37 +241,165 @@ export const ExpensesCashScreen: React.FC = () => {
 
       {/* EXPENSE LEDGER */}
       {activeTab === 'EXPENSES' && (
-        <div className="bg-white rounded-xl border border-[#E9DFE2] shadow-xs overflow-hidden">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-[#F8F5F0] border-b text-[10px] font-bold text-[#776C70] uppercase tracking-wider">
-                <th className="p-3">Date</th>
-                <th className="p-3">Category</th>
-                <th className="p-3">Description</th>
-                <th className="p-3">Payment Mode</th>
-                <th className="p-3">Recorded By</th>
-                <th className="p-3 text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E9DFE2]">
-              {expenses.map((e) => (
-                <tr key={e.id} className="hover:bg-[#FDFBFA]">
-                  <td className="p-3 font-mono text-[#776C70]">{e.expense_date}</td>
-                  <td className="p-3">
-                    <span className="font-bold text-[11px] px-2 py-0.5 rounded bg-[#F6EBF0] text-[#681C32]">
-                      {e.category}
-                    </span>
-                  </td>
-                  <td className="p-3 text-[#30262A] font-medium">{e.description || '-'}</td>
-                  <td className="p-3 font-semibold uppercase">{e.payment_mode}</td>
-                  <td className="p-3 text-[#776C70]">{e.recorded_by_name || 'Staff'}</td>
-                  <td className="p-3 text-right font-mono font-bold text-[#B42332] text-sm">
-                    {formatINR(e.amount)}
-                  </td>
-                </tr>
+        <div className="space-y-4">
+          {/* Calendar & Quick Daily Filter Bar */}
+          <div className="p-3.5 bg-white rounded-2xl border border-[#E9DFE2] shadow-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {[
+                { id: 'today', label: 'Today (आज)' },
+                { id: 'yesterday', label: 'Yesterday (कल)' },
+                { id: 'week', label: 'This Week' },
+                { id: 'month', label: 'This Month' },
+                { id: 'all', label: 'All History' }
+              ].map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setDateFilterMode(pill.id as any)}
+                  className={`px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
+                    dateFilterMode === pill.id
+                      ? 'bg-[#681C32] text-white shadow-xs'
+                      : 'bg-[#F8F5F0] text-[#776C70] hover:text-[#30262A]'
+                  }`}
+                >
+                  {pill.label}
+                </button>
               ))}
-            </tbody>
-          </table>
+            </div>
+
+            <div className="flex items-center space-x-2 text-xs bg-[#F8F5F0] px-3 py-1.5 rounded-xl border border-[#E9DFE2]">
+              <Calendar className="w-4 h-4 text-[#681C32]" />
+              <span className="font-bold text-[#776C70]">Pick Date:</span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                  setDateFilterMode('custom');
+                }}
+                className="bg-white border border-[#E9DFE2] rounded-lg px-2 py-1 text-xs font-mono font-semibold text-[#30262A]"
+              />
+            </div>
+          </div>
+
+          {/* Daily Expense & Cash Drawer Deduction Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white p-4 rounded-xl border border-[#E9DFE2] shadow-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
+                Period Total Expenses
+              </span>
+              <div className="text-xl font-bold font-mono text-[#B42332] mt-1">
+                {formatINR(expSummary.totalExpenses)}
+              </div>
+              <div className="text-[11px] text-[#776C70] mt-0.5">{expSummary.count} expense entries</div>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-[#E9DFE2] shadow-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
+                Cash Expense (Drawer Deducted)
+              </span>
+              <div className="text-xl font-bold font-mono text-[#B42332] mt-1">
+                - {formatINR(expSummary.cashExpenses)}
+              </div>
+              <div className="text-[11px] text-[#776C70] mt-0.5">Deducted directly from cash</div>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-[#E9DFE2] shadow-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
+                UPI / Bank Expenses
+              </span>
+              <div className="text-xl font-bold font-mono text-[#30262A] mt-1">
+                {formatINR(expSummary.nonCashExpenses)}
+              </div>
+              <div className="text-[11px] text-[#776C70] mt-0.5">Paid digitally / bank</div>
+            </div>
+
+            <div className="bg-[#F6EBF0] p-4 rounded-xl border border-[#E9DFE2] shadow-xs">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#681C32] block">
+                {session && dateFilterMode === 'today'
+                  ? 'Live Cash Drawer Balance'
+                  : `Total Drawer Cash (${dailyCashSummary?.date || 'Today'})`}
+              </span>
+              <div className="text-xl font-bold font-mono text-[#681C32] mt-1">
+                {formatINR(
+                  session && dateFilterMode === 'today'
+                    ? liveSummary?.expectedCash || 0
+                    : dailyCashSummary?.netCash || 0
+                )}
+              </div>
+              <div className="text-[11px] text-[#776C70] mt-0.5">
+                {session && dateFilterMode === 'today'
+                  ? `Open ₹${Math.round(liveSummary?.openingCash || 0)} + Sales ₹${Math.round(liveSummary?.cashSales || 0)} - Exp ₹${Math.round(liveSummary?.cashExpenses || 0)}`
+                  : `Prev ₹${Math.round(dailyCashSummary?.openingDrawerCash || 0)} + Sales ₹${Math.round(dailyCashSummary?.cashSales || 0)} - Exp ₹${Math.round(dailyCashSummary?.cashExpenses || 0)}`}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-[#E9DFE2] shadow-xs overflow-hidden">
+            {loading ? (
+              <div className="p-10 text-center text-xs text-[#776C70]">Loading expenses...</div>
+            ) : expenses.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#776C70]">
+                No expenses recorded for this date/period. Click <strong>+ Record Expense</strong> above to add one.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-[#F8F5F0] border-b text-[10px] font-bold text-[#776C70] uppercase tracking-wider">
+                      <th className="p-3">Date</th>
+                      <th className="p-3">Category</th>
+                      <th className="p-3">Description</th>
+                      <th className="p-3">Payment Mode</th>
+                      <th className="p-3">Recorded By</th>
+                      <th className="p-3 text-right">Amount</th>
+                      {isAdmin && <th className="p-3 text-center">Action</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E9DFE2]">
+                    {expenses.map((e) => (
+                      <tr key={e.id} className="hover:bg-[#FDFBFA]">
+                        <td className="p-3 font-mono text-[#776C70]">{e.expense_date}</td>
+                        <td className="p-3">
+                          <span className="font-bold text-[11px] px-2 py-0.5 rounded bg-[#F6EBF0] text-[#681C32]">
+                            {e.category}
+                          </span>
+                        </td>
+                        <td className="p-3 text-[#30262A] font-medium">{e.description || '-'}</td>
+                        <td className="p-3">
+                          <span
+                            className={`font-bold text-[10px] uppercase px-2 py-0.5 rounded ${
+                              String(e.payment_mode).toUpperCase() === 'CASH'
+                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {e.payment_mode}
+                          </span>
+                        </td>
+                        <td className="p-3 text-[#776C70]">{e.recorded_by_name || 'Staff'}</td>
+                        <td className="p-3 text-right font-mono font-bold text-[#B42332] text-sm">
+                          {formatINR(e.amount)}
+                        </td>
+                        {isAdmin && (
+                          <td className="p-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteExpense(e.id, e.description, e.amount)}
+                              className="p-1.5 rounded-lg text-[#B42332] hover:bg-red-50 cursor-pointer"
+                              title="Delete expense (Admin only)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -356,6 +558,17 @@ export const ExpensesCashScreen: React.FC = () => {
           <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl border border-[#E9DFE2]">
             <h3 className="font-serif font-bold text-base text-[#30262A] mb-4">Record Operating Expense</h3>
             <form onSubmit={handleAddExpense} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-[#776C70] mb-1">Expense Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={expDate}
+                  onChange={(e) => setExpDate(e.target.value)}
+                  className="w-full p-2 bg-[#F8F5F0] border border-[#E9DFE2] rounded-lg font-mono font-semibold"
+                />
+              </div>
+
               <div>
                 <label className="block font-bold text-[#776C70] mb-1">Category *</label>
                 <select

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { queryAll, queryOne } from '../db';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { computeCarryForwardDrawerSummary } from '../services/cashDrawerService';
 
 const router = Router();
 
@@ -57,6 +58,10 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
       COALESCE(date(datetime(r.return_date, '+05:30')), date(r.return_date)) >= date(?) 
       AND COALESCE(date(datetime(r.return_date, '+05:30')), date(r.return_date)) <= date(?)
     `;
+    const expenseDateFilter = `
+      COALESCE(date(e.expense_date), date(datetime(e.created_at, '+05:30'))) >= date(?)
+      AND COALESCE(date(e.expense_date), date(datetime(e.created_at, '+05:30'))) <= date(?)
+    `;
 
     const salesMetrics = (await queryOne(`
       SELECT 
@@ -73,10 +78,29 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
     const returnsMetrics = (await queryOne(`
       SELECT 
         COUNT(r.id) as return_count,
-        COALESCE(SUM(r.total_refund_amount), 0) as total_refunds
+        COALESCE(SUM(r.total_refund_amount), 0) as total_refunds,
+        COALESCE(SUM(CASE WHEN UPPER(r.refund_mode) = 'CASH' THEN r.total_refund_amount ELSE 0 END), 0) as cash_refunds
       FROM returns r
       WHERE ${returnDateFilter}
-    `, [startDate, endDate])) || { return_count: 0, total_refunds: 0 };
+    `, [startDate, endDate])) || { return_count: 0, total_refunds: 0, cash_refunds: 0 };
+
+    const expenseMetrics = (await queryOne<any>(`
+      SELECT
+        COUNT(e.id) as expense_count,
+        COALESCE(SUM(e.amount), 0) as total_expenses,
+        COALESCE(SUM(CASE WHEN UPPER(e.payment_mode) = 'CASH' THEN e.amount ELSE 0 END), 0) as cash_expenses,
+        COALESCE(SUM(CASE WHEN UPPER(e.payment_mode) != 'CASH' THEN e.amount ELSE 0 END), 0) as non_cash_expenses
+      FROM expenses e
+      WHERE ${expenseDateFilter}
+    `, [startDate, endDate])) || { expense_count: 0, total_expenses: 0, cash_expenses: 0, non_cash_expenses: 0 };
+
+    const periodExpenses = await queryAll(`
+      SELECT e.*, u.name as recorded_by_name
+      FROM expenses e
+      LEFT JOIN users u ON e.recorded_by = u.id
+      WHERE ${expenseDateFilter}
+      ORDER BY e.expense_date DESC, e.id DESC
+    `, [startDate, endDate]);
 
     const paymentMetrics = await queryAll(`
       SELECT 
@@ -147,6 +171,19 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
       ORDER BY sale_date ASC
     `, [startDate, endDate]);
 
+    const drawerSummary = await computeCarryForwardDrawerSummary(startDate, endDate);
+    const cashCollected = paymentMetrics
+      .filter((p: any) => String(p.payment_mode || '').toUpperCase() === 'CASH')
+      .reduce((sum: number, p: any) => sum + (Number(p.total_amount) || 0), 0);
+    const cashRefunds = Number(returnsMetrics.cash_refunds) || 0;
+    const cashExpenses = Number(expenseMetrics.cash_expenses) || 0;
+    const totalExpenses = Number(expenseMetrics.total_expenses) || 0;
+    const nonCashExpenses = Number(expenseMetrics.non_cash_expenses) || 0;
+    const periodNetCash = Number((cashCollected - cashRefunds - cashExpenses).toFixed(2));
+    const openingDrawerCash = drawerSummary.openingDrawerCash;
+    const closingDrawerCash = drawerSummary.closingDrawerCash;
+    const netCashInHand = closingDrawerCash;
+
     res.json({
       dateRange: { startDate, endDate, label, rangeKey },
       metrics: {
@@ -158,6 +195,16 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
         netSales: salesMetrics.net_sales,
         returnsCount: returnsMetrics.return_count,
         refundsTotal: returnsMetrics.total_refunds,
+        cashRefunds,
+        cashCollected,
+        totalExpenses,
+        cashExpenses,
+        nonCashExpenses,
+        expenseCount: expenseMetrics.expense_count || 0,
+        periodNetCash,
+        openingDrawerCash,
+        closingDrawerCash,
+        netCashInHand,
         cogs: cogsMetrics.total_cogs,
         grossProfit: estimatedGrossProfit,
         lowStockCount: lowStockMetrics.low_stock_count,
@@ -166,6 +213,7 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
         customerCredit: pendingCustomerCredit.total_customer_credit
       },
       paymentBreakdown: paymentMetrics,
+      periodExpenses,
       topProducts,
       recentInvoices,
       salesTrend
@@ -260,7 +308,7 @@ router.get('/profit-loss', requireAuth, requireRole('admin'), async (req: Reques
       AND COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) >= date(?)
       AND COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) <= date(?)
     `;
-    const expFilter = `e.expense_date >= date(?) AND e.expense_date <= date(?)`;
+    const expFilter = `COALESCE(date(e.expense_date), date(datetime(e.created_at, '+05:30'))) >= date(?) AND COALESCE(date(e.expense_date), date(datetime(e.created_at, '+05:30'))) <= date(?)`;
     const params = [startDate, endDate];
 
     const revenueData = (await queryOne(`

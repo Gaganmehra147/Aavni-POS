@@ -1,10 +1,11 @@
 import { Router, Request, Response } from 'express';
 import { queryAll, queryOne, run, withTransaction } from '../db';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { getIstDateStr, computeCarryForwardDrawerSummary } from '../services/cashDrawerService';
 
 const router = Router();
 
-// List Expenses
+// List Expenses (with optional date filter + live cash drawer deduction summary)
 router.get('/', requireAuth, async (req: Request, res: Response) => {
   try {
     const { start_date, end_date, category } = req.query;
@@ -17,11 +18,11 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
     const params: any[] = [];
 
     if (start_date) {
-      query += ` AND e.expense_date >= ?`;
+      query += ` AND date(e.expense_date) >= date(?)`;
       params.push(start_date);
     }
     if (end_date) {
-      query += ` AND e.expense_date <= ?`;
+      query += ` AND date(e.expense_date) <= date(?)`;
       params.push(end_date);
     }
     if (category) {
@@ -31,8 +32,37 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
 
     query += ` ORDER BY e.expense_date DESC, e.id DESC`;
 
-    const expenses = await queryAll(query, params);
-    res.json({ expenses });
+    const expenses = await queryAll<any>(query, params);
+
+    const totalExpenses = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const cashExpenses = expenses
+      .filter((e) => String(e.payment_mode || '').toUpperCase() === 'CASH')
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const nonCashExpenses = Math.max(0, totalExpenses - cashExpenses);
+
+    const todayStr = getIstDateStr();
+    const targetStart = start_date ? String(start_date) : todayStr;
+    const targetEnd = end_date ? String(end_date) : (start_date ? String(start_date) : todayStr);
+    const drawerSummary = await computeCarryForwardDrawerSummary(targetStart, targetEnd);
+
+    res.json({
+      expenses,
+      summary: {
+        totalExpenses: Number(totalExpenses.toFixed(2)),
+        cashExpenses: Number(cashExpenses.toFixed(2)),
+        nonCashExpenses: Number(nonCashExpenses.toFixed(2)),
+        count: expenses.length
+      },
+      dailyCashSummary: {
+        date: targetStart === targetEnd ? targetStart : `${targetStart} to ${targetEnd}`,
+        openingDrawerCash: drawerSummary.openingDrawerCash,
+        cashSales: drawerSummary.cashSales,
+        cashRefunds: drawerSummary.cashRefunds,
+        cashExpenses: drawerSummary.cashExpenses,
+        periodNetCash: drawerSummary.periodNetCash,
+        netCash: drawerSummary.closingDrawerCash
+      }
+    });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -47,19 +77,44 @@ router.post('/', requireAuth, requireRole('admin', 'manager'), async (req: Reque
       return res.status(400).json({ error: 'Valid category and positive amount are required' });
     }
 
+    const cleanDate = (expense_date && String(expense_date).trim()) || getIstDateStr();
+
     const info = await run(`
       INSERT INTO expenses (expense_date, category, amount, payment_mode, description, recorded_by)
       VALUES (?, ?, ?, ?, ?, ?)
     `, [
-      expense_date || new Date().toISOString().split('T')[0],
+      cleanDate,
       category,
       expAmount,
-      payment_mode || 'CASH',
+      String(payment_mode || 'CASH').toUpperCase(),
       description || null,
       req.user!.id
     ]);
 
-    res.status(201).json({ id: info.lastInsertRowid, message: 'Expense recorded successfully' });
+    res.status(201).json({ id: info.lastInsertRowid, expense_date: cleanDate, message: 'Expense recorded successfully' });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Admin-only: Delete mistaken expense entry
+router.delete('/:id', requireAuth, requireRole('admin'), async (req: Request, res: Response) => {
+  try {
+    const id = parseInt(String(req.params.id), 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid expense ID' });
+    }
+    const existing = await queryOne<any>('SELECT * FROM expenses WHERE id = ?', [id]);
+    if (!existing) {
+      return res.status(404).json({ error: 'Expense not found' });
+    }
+    await run('DELETE FROM expenses WHERE id = ?', [id]);
+    await run(
+      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details)
+       VALUES (?, 'DELETE_EXPENSE', 'expense', ?, ?)`,
+      [req.user!.id, String(id), `Deleted ${existing.payment_mode} expense (${existing.category}, ₹${existing.amount})`]
+    );
+    res.json({ message: 'Expense deleted and cash drawer updated' });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -68,7 +123,7 @@ router.post('/', requireAuth, requireRole('admin', 'manager'), async (req: Reque
 // Get Current Active Cash Session
 router.get('/cash-session/current', requireAuth, async (req: Request, res: Response) => {
   try {
-    const session = await queryOne(`
+    const session = await queryOne<any>(`
       SELECT cs.*, u.name as opened_by_name
       FROM cash_sessions cs
       JOIN users u ON cs.opened_by = u.id
@@ -77,31 +132,68 @@ router.get('/cash-session/current', requireAuth, async (req: Request, res: Respo
     `);
 
     if (!session) {
-      return res.json({ session: null });
+      const todayCarry = await computeCarryForwardDrawerSummary(getIstDateStr(), getIstDateStr());
+      return res.json({ session: null, suggestedOpeningCash: todayCarry.closingDrawerCash });
     }
+
+    const sessionDate = session.session_date || getIstDateStr();
 
     const cashSales = (await queryOne<{ total: number }>(`
       SELECT COALESCE(SUM(p.amount), 0) as total
       FROM payments p
       JOIN invoices i ON p.invoice_id = i.id
-      WHERE p.payment_mode = 'CASH'
-        AND p.created_at >= ?
+      WHERE UPPER(p.payment_mode) = 'CASH'
         AND i.status = 'COMPLETED'
-    `, [session.opened_at]))?.total || 0;
+        AND (
+          p.created_at >= ?
+          OR (
+            COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) = date(?)
+            AND NOT EXISTS (
+              SELECT 1 FROM cash_sessions prev
+              WHERE prev.status = 'CLOSED'
+                AND prev.session_date = ?
+                AND prev.closed_at >= p.created_at
+            )
+          )
+        )
+    `, [session.opened_at, sessionDate, sessionDate]))?.total || 0;
 
     const cashRefunds = (await queryOne<{ total: number }>(`
       SELECT COALESCE(SUM(r.total_refund_amount), 0) as total
       FROM returns r
-      WHERE r.refund_mode = 'CASH'
-        AND r.created_at >= ?
-    `, [session.opened_at]))?.total || 0;
+      WHERE UPPER(r.refund_mode) = 'CASH'
+        AND (
+          r.created_at >= ?
+          OR (
+            COALESCE(date(datetime(r.return_date, '+05:30')), date(r.return_date)) = date(?)
+            AND NOT EXISTS (
+              SELECT 1 FROM cash_sessions prev
+              WHERE prev.status = 'CLOSED'
+                AND prev.session_date = ?
+                AND prev.closed_at >= r.created_at
+            )
+          )
+        )
+    `, [session.opened_at, sessionDate, sessionDate]))?.total || 0;
 
     const cashExpenses = (await queryOne<{ total: number }>(`
       SELECT COALESCE(SUM(e.amount), 0) as total
       FROM expenses e
-      WHERE e.payment_mode = 'CASH'
-        AND e.created_at >= ?
-    `, [session.opened_at]))?.total || 0;
+      WHERE UPPER(e.payment_mode) = 'CASH'
+        AND COALESCE(date(e.expense_date), date(datetime(e.created_at, '+05:30'))) >= date(?)
+        AND (
+          e.created_at >= ?
+          OR (
+            date(e.expense_date) = date(?)
+            AND NOT EXISTS (
+              SELECT 1 FROM cash_sessions prev
+              WHERE prev.status = 'CLOSED'
+                AND prev.session_date = ?
+                AND prev.closed_at >= e.created_at
+            )
+          )
+        )
+    `, [sessionDate, session.opened_at, sessionDate, sessionDate]))?.total || 0;
 
     const expectedCash = session.opening_cash + cashSales - cashRefunds - cashExpenses;
 
@@ -129,12 +221,16 @@ router.post('/cash-session/open', requireAuth, async (req: Request, res: Respons
     }
 
     const { opening_cash, remarks } = req.body;
-    const amount = Number(opening_cash) || 0;
+    const istToday = getIstDateStr();
+    const amount =
+      opening_cash !== undefined && opening_cash !== null && opening_cash !== ''
+        ? Number(opening_cash) || 0
+        : (await computeCarryForwardDrawerSummary(istToday, istToday)).closingDrawerCash;
 
     const info = await run(`
       INSERT INTO cash_sessions (session_date, opened_by, opening_cash, remarks)
-      VALUES (date('now'), ?, ?, ?)
-    `, [req.user!.id, amount, remarks || null]);
+      VALUES (?, ?, ?, ?)
+    `, [istToday, req.user!.id, amount, remarks || null]);
 
     res.status(201).json({ id: info.lastInsertRowid, message: 'Cash session opened successfully' });
   } catch (error: any) {
@@ -159,32 +255,68 @@ router.post('/cash-session/close', requireAuth, requireRole('admin', 'manager'),
 
       if (!session) throw new Error('No open cash session to close');
 
+      const sessionDate = session.session_date || getIstDateStr();
+
       const cashSalesRow = (await tx.execute({
         sql: `SELECT COALESCE(SUM(p.amount), 0) as total
               FROM payments p
               JOIN invoices i ON p.invoice_id = i.id
-              WHERE p.payment_mode = 'CASH'
-                AND p.created_at >= ?
-                AND i.status = 'COMPLETED'`,
-        args: [session.opened_at]
+              WHERE UPPER(p.payment_mode) = 'CASH'
+                AND i.status = 'COMPLETED'
+                AND (
+                  p.created_at >= ?
+                  OR (
+                    COALESCE(date(datetime(i.invoice_date, '+05:30')), date(i.invoice_date)) = date(?)
+                    AND NOT EXISTS (
+                      SELECT 1 FROM cash_sessions prev
+                      WHERE prev.status = 'CLOSED'
+                        AND prev.session_date = ?
+                        AND prev.closed_at >= p.created_at
+                    )
+                  )
+                )`,
+        args: [session.opened_at, sessionDate, sessionDate]
       })).rows[0] as any;
       const cashSales = cashSalesRow ? cashSalesRow.total : 0;
 
       const cashRefundsRow = (await tx.execute({
         sql: `SELECT COALESCE(SUM(r.total_refund_amount), 0) as total
               FROM returns r
-              WHERE r.refund_mode = 'CASH'
-                AND r.created_at >= ?`,
-        args: [session.opened_at]
+              WHERE UPPER(r.refund_mode) = 'CASH'
+                AND (
+                  r.created_at >= ?
+                  OR (
+                    COALESCE(date(datetime(r.return_date, '+05:30')), date(r.return_date)) = date(?)
+                    AND NOT EXISTS (
+                      SELECT 1 FROM cash_sessions prev
+                      WHERE prev.status = 'CLOSED'
+                        AND prev.session_date = ?
+                        AND prev.closed_at >= r.created_at
+                    )
+                  )
+                )`,
+        args: [session.opened_at, sessionDate, sessionDate]
       })).rows[0] as any;
       const cashRefunds = cashRefundsRow ? cashRefundsRow.total : 0;
 
       const cashExpensesRow = (await tx.execute({
         sql: `SELECT COALESCE(SUM(e.amount), 0) as total
               FROM expenses e
-              WHERE e.payment_mode = 'CASH'
-                AND e.created_at >= ?`,
-        args: [session.opened_at]
+              WHERE UPPER(e.payment_mode) = 'CASH'
+                AND COALESCE(date(e.expense_date), date(datetime(e.created_at, '+05:30'))) >= date(?)
+                AND (
+                  e.created_at >= ?
+                  OR (
+                    date(e.expense_date) = date(?)
+                    AND NOT EXISTS (
+                      SELECT 1 FROM cash_sessions prev
+                      WHERE prev.status = 'CLOSED'
+                        AND prev.session_date = ?
+                        AND prev.closed_at >= e.created_at
+                    )
+                  )
+                )`,
+        args: [sessionDate, session.opened_at, sessionDate, sessionDate]
       })).rows[0] as any;
       const cashExpenses = cashExpensesRow ? cashExpensesRow.total : 0;
 
