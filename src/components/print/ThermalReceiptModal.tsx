@@ -3,6 +3,7 @@ import { api } from '../../lib/api';
 import { formatINR } from '../../lib/currency';
 import { formatDeviceDate, formatDeviceTime } from '../../lib/datetime';
 import { X, Printer } from 'lucide-react';
+import { JaiShreeShyamHeader } from './JaiShreeShyamHeader';
 
 interface ThermalReceiptModalProps {
   invoiceId: number;
@@ -94,6 +95,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({ invoic
           >
             {/* Header */}
             <div className="text-center pb-2 border-b border-black">
+              <JaiShreeShyamHeader variant="thermal" />
               {/* Boutique Logo */}
               <div className="flex justify-center mb-2">
                 <img

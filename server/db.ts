@@ -348,6 +348,18 @@ export async function initDatabase() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    -- Cash Taken / Bank Deposit Withdrawals from Physical Drawer
+    CREATE TABLE IF NOT EXISTS cash_withdrawals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      withdrawal_date DATE NOT NULL,
+      purpose TEXT NOT NULL DEFAULT 'Bank Deposit',
+      amount REAL NOT NULL,
+      destination TEXT,
+      notes TEXT,
+      recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     -- Daily cash sessions
     CREATE TABLE IF NOT EXISTS cash_sessions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

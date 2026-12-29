@@ -102,6 +102,19 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
       ORDER BY e.expense_date DESC, e.id DESC
     `, [startDate, endDate]);
 
+    const cashTakenDateFilter = `
+      COALESCE(date(w.withdrawal_date), date(datetime(w.created_at, '+05:30'))) >= date(?)
+      AND COALESCE(date(w.withdrawal_date), date(datetime(w.created_at, '+05:30'))) <= date(?)
+    `;
+
+    const periodCashTaken = await queryAll(`
+      SELECT w.*, u.name as recorded_by_name
+      FROM cash_withdrawals w
+      LEFT JOIN users u ON w.recorded_by = u.id
+      WHERE ${cashTakenDateFilter}
+      ORDER BY w.withdrawal_date DESC, w.id DESC
+    `, [startDate, endDate]);
+
     const paymentMetrics = await queryAll(`
       SELECT 
         p.payment_mode,
@@ -179,7 +192,8 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
     const cashExpenses = Number(expenseMetrics.cash_expenses) || 0;
     const totalExpenses = Number(expenseMetrics.total_expenses) || 0;
     const nonCashExpenses = Number(expenseMetrics.non_cash_expenses) || 0;
-    const periodNetCash = Number((cashCollected - cashRefunds - cashExpenses).toFixed(2));
+    const cashTaken = drawerSummary.cashTaken || 0;
+    const periodNetCash = drawerSummary.periodNetCash;
     const openingDrawerCash = drawerSummary.openingDrawerCash;
     const closingDrawerCash = drawerSummary.closingDrawerCash;
     const netCashInHand = closingDrawerCash;
@@ -201,6 +215,8 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
         cashExpenses,
         nonCashExpenses,
         expenseCount: expenseMetrics.expense_count || 0,
+        cashTaken,
+        cashTakenCount: periodCashTaken.length,
         periodNetCash,
         openingDrawerCash,
         closingDrawerCash,
@@ -214,6 +230,7 @@ router.get('/dashboard', requireAuth, async (req: Request, res: Response) => {
       },
       paymentBreakdown: paymentMetrics,
       periodExpenses,
+      periodCashTaken,
       topProducts,
       recentInvoices,
       salesTrend
@@ -279,6 +296,17 @@ router.get('/gst-report', requireAuth, requireRole('admin', 'manager'), async (r
     const totalTax = rateWise.reduce((sum, r) => sum + (Number(r.total_tax) || 0), 0);
     const totalGross = rateWise.reduce((sum, r) => sum + (Number(r.total_gross) || 0), 0);
 
+    const drawerSummary = await computeCarryForwardDrawerSummary(startDate, endDate);
+    const periodCashTaken = await queryAll(
+      `SELECT w.*, u.name as recorded_by_name
+       FROM cash_withdrawals w
+       LEFT JOIN users u ON w.recorded_by = u.id
+       WHERE COALESCE(date(w.withdrawal_date), date(datetime(w.created_at, '+05:30'))) >= date(?)
+         AND COALESCE(date(w.withdrawal_date), date(datetime(w.created_at, '+05:30'))) <= date(?)
+       ORDER BY w.withdrawal_date DESC, w.id DESC`,
+      params
+    );
+
     res.json({
       dateRange: { startDate, endDate, label, rangeKey },
       summary: {
@@ -290,7 +318,9 @@ router.get('/gst-report', requireAuth, requireRole('admin', 'manager'), async (r
         totalGross: Number(totalGross.toFixed(2))
       },
       rateWise,
-      hsnWise
+      hsnWise,
+      drawerSummary,
+      periodCashTaken
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -336,6 +366,7 @@ router.get('/profit-loss', requireAuth, requireRole('admin'), async (req: Reques
 
     const grossProfit = Math.max(0, revenueData.taxable_revenue - revenueData.cogs);
     const netProfit = grossProfit - totalExpenses;
+    const drawerSummary = await computeCarryForwardDrawerSummary(startDate, endDate);
 
     res.json({
       dateRange: { startDate, endDate, label, rangeKey },
@@ -345,6 +376,8 @@ router.get('/profit-loss', requireAuth, requireRole('admin'), async (req: Reques
       grossProfit: Number(grossProfit.toFixed(2)),
       expenses: Number(totalExpenses.toFixed(2)),
       netProfit: Number(netProfit.toFixed(2)),
+      cashTaken: drawerSummary.cashTaken,
+      drawerSummary,
       inventoryValuation: {
         totalUnits: valuation.total_units || 0,
         costValue: Number(valuation.total_cost_value.toFixed(2)),

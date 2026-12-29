@@ -59,10 +59,141 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
         cashSales: drawerSummary.cashSales,
         cashRefunds: drawerSummary.cashRefunds,
         cashExpenses: drawerSummary.cashExpenses,
+        cashTaken: drawerSummary.cashTaken,
         periodNetCash: drawerSummary.periodNetCash,
         netCash: drawerSummary.closingDrawerCash
       }
     });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// List Cash Taken / Bank Deposits (with date filter + live cash drawer deduction summary)
+router.get('/cash-taken', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const { start_date, end_date, purpose } = req.query;
+    let query = `
+      SELECT w.*, u.name as recorded_by_name
+      FROM cash_withdrawals w
+      LEFT JOIN users u ON w.recorded_by = u.id
+      WHERE 1=1
+    `;
+    const params: any[] = [];
+
+    if (start_date) {
+      query += ` AND date(w.withdrawal_date) >= date(?)`;
+      params.push(start_date);
+    }
+    if (end_date) {
+      query += ` AND date(w.withdrawal_date) <= date(?)`;
+      params.push(end_date);
+    }
+    if (purpose) {
+      query += ` AND w.purpose = ?`;
+      params.push(purpose);
+    }
+
+    query += ` ORDER BY w.withdrawal_date DESC, w.id DESC`;
+
+    const entries = await queryAll<any>(query, params);
+    const totalCashTaken = entries.reduce((sum, w) => sum + (Number(w.amount) || 0), 0);
+    const bankDepositTotal = entries
+      .filter((w) => String(w.purpose || '').toLowerCase().includes('bank'))
+      .reduce((sum, w) => sum + (Number(w.amount) || 0), 0);
+    const ownerWithdrawalTotal = entries
+      .filter((w) => String(w.purpose || '').toLowerCase().includes('owner'))
+      .reduce((sum, w) => sum + (Number(w.amount) || 0), 0);
+    const otherTakenTotal = Math.max(0, totalCashTaken - bankDepositTotal - ownerWithdrawalTotal);
+
+    const todayStr = getIstDateStr();
+    const targetStart = start_date ? String(start_date) : todayStr;
+    const targetEnd = end_date ? String(end_date) : (start_date ? String(start_date) : todayStr);
+    const drawerSummary = await computeCarryForwardDrawerSummary(targetStart, targetEnd);
+
+    res.json({
+      entries,
+      summary: {
+        totalCashTaken: Number(totalCashTaken.toFixed(2)),
+        bankDepositTotal: Number(bankDepositTotal.toFixed(2)),
+        ownerWithdrawalTotal: Number(ownerWithdrawalTotal.toFixed(2)),
+        otherTakenTotal: Number(otherTakenTotal.toFixed(2)),
+        count: entries.length
+      },
+      dailyCashSummary: {
+        date: targetStart === targetEnd ? targetStart : `${targetStart} to ${targetEnd}`,
+        openingDrawerCash: drawerSummary.openingDrawerCash,
+        cashSales: drawerSummary.cashSales,
+        cashRefunds: drawerSummary.cashRefunds,
+        cashExpenses: drawerSummary.cashExpenses,
+        cashTaken: drawerSummary.cashTaken,
+        periodNetCash: drawerSummary.periodNetCash,
+        netCash: drawerSummary.closingDrawerCash
+      }
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Record Cash Taken / Bank Deposit from Drawer
+router.post('/cash-taken', requireAuth, requireRole('admin', 'manager'), async (req: Request, res: Response) => {
+  try {
+    const { withdrawal_date, purpose, amount, destination, notes } = req.body;
+    const takenAmount = Number(amount);
+    if (!takenAmount || takenAmount <= 0) {
+      return res.status(400).json({ error: 'Valid positive amount is required' });
+    }
+
+    const cleanDate = (withdrawal_date && String(withdrawal_date).trim()) || getIstDateStr();
+    const cleanPurpose = (purpose && String(purpose).trim()) || 'Bank Deposit';
+    const cleanDest = destination ? String(destination).trim() : null;
+    const cleanNotes = notes ? String(notes).trim() : null;
+
+    const info = await run(
+      `INSERT INTO cash_withdrawals (withdrawal_date, purpose, amount, destination, notes, recorded_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [cleanDate, cleanPurpose, takenAmount, cleanDest, cleanNotes, req.user!.id]
+    );
+
+    await run(
+      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details)
+       VALUES (?, 'CASH_TAKEN', 'cash_withdrawal', ?, ?)`,
+      [
+        req.user!.id,
+        String(info.lastInsertRowid),
+        `Cash taken ₹${takenAmount} (${cleanPurpose}${cleanDest ? ` → ${cleanDest}` : ''}) on ${cleanDate}`
+      ]
+    );
+
+    res.status(201).json({
+      id: info.lastInsertRowid,
+      withdrawal_date: cleanDate,
+      message: 'Cash taken entry recorded & deducted from drawer balance'
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Admin-only: Delete mistaken Cash Taken entry
+router.delete('/cash-taken/:id', requireAuth, requireRole('admin'), async (req: Request, res: Response) => {
+  try {
+    const id = parseInt(String(req.params.id), 10);
+    if (!Number.isFinite(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid entry ID' });
+    }
+    const existing = await queryOne<any>('SELECT * FROM cash_withdrawals WHERE id = ?', [id]);
+    if (!existing) {
+      return res.status(404).json({ error: 'Cash taken entry not found' });
+    }
+    await run('DELETE FROM cash_withdrawals WHERE id = ?', [id]);
+    await run(
+      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details)
+       VALUES (?, 'DELETE_CASH_TAKEN', 'cash_withdrawal', ?, ?)`,
+      [req.user!.id, String(id), `Deleted cash taken entry (${existing.purpose}, ₹${existing.amount})`]
+    );
+    res.json({ message: 'Cash taken entry deleted and cash drawer updated' });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
@@ -195,7 +326,25 @@ router.get('/cash-session/current', requireAuth, async (req: Request, res: Respo
         )
     `, [sessionDate, session.opened_at, sessionDate, sessionDate]))?.total || 0;
 
-    const expectedCash = session.opening_cash + cashSales - cashRefunds - cashExpenses;
+    const cashTaken = (await queryOne<{ total: number }>(`
+      SELECT COALESCE(SUM(w.amount), 0) as total
+      FROM cash_withdrawals w
+      WHERE COALESCE(date(w.withdrawal_date), date(datetime(w.created_at, '+05:30'))) >= date(?)
+        AND (
+          w.created_at >= ?
+          OR (
+            date(w.withdrawal_date) = date(?)
+            AND NOT EXISTS (
+              SELECT 1 FROM cash_sessions prev
+              WHERE prev.status = 'CLOSED'
+                AND prev.session_date = ?
+                AND prev.closed_at >= w.created_at
+            )
+          )
+        )
+    `, [sessionDate, session.opened_at, sessionDate, sessionDate]))?.total || 0;
+
+    const expectedCash = session.opening_cash + cashSales - cashRefunds - cashExpenses - cashTaken;
 
     res.json({
       session,
@@ -204,6 +353,7 @@ router.get('/cash-session/current', requireAuth, async (req: Request, res: Respo
         cashSales,
         cashRefunds,
         cashExpenses,
+        cashTaken,
         expectedCash
       }
     });
@@ -320,7 +470,27 @@ router.post('/cash-session/close', requireAuth, requireRole('admin', 'manager'),
       })).rows[0] as any;
       const cashExpenses = cashExpensesRow ? cashExpensesRow.total : 0;
 
-      const expectedCash = session.opening_cash + cashSales - cashRefunds - cashExpenses;
+      const cashTakenRow = (await tx.execute({
+        sql: `SELECT COALESCE(SUM(w.amount), 0) as total
+              FROM cash_withdrawals w
+              WHERE COALESCE(date(w.withdrawal_date), date(datetime(w.created_at, '+05:30'))) >= date(?)
+                AND (
+                  w.created_at >= ?
+                  OR (
+                    date(w.withdrawal_date) = date(?)
+                    AND NOT EXISTS (
+                      SELECT 1 FROM cash_sessions prev
+                      WHERE prev.status = 'CLOSED'
+                        AND prev.session_date = ?
+                        AND prev.closed_at >= w.created_at
+                    )
+                  )
+                )`,
+        args: [sessionDate, session.opened_at, sessionDate, sessionDate]
+      })).rows[0] as any;
+      const cashTaken = cashTakenRow ? cashTakenRow.total : 0;
+
+      const expectedCash = session.opening_cash + cashSales - cashRefunds - cashExpenses - cashTaken;
       const variance = Number((counted - expectedCash).toFixed(2));
 
       await tx.execute({

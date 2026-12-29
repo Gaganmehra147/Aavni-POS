@@ -104,6 +104,25 @@ export const ReportsScreen: React.FC = () => {
       });
     }
 
+    // 3. Cash Drawer, Expenses & Cash Taken (Bank Deposit) Reconciliation
+    if (gstData.drawerSummary) {
+      const ds = gstData.drawerSummary;
+      csvContent += `\n--- CASH DRAWER & CASH TAKEN (BANK DEPOSIT) SUMMARY ---\n`;
+      csvContent += `Opening/Previous Drawer Cash (Rs),${ds.openingDrawerCash || 0}\n`;
+      csvContent += `Cash Sales Collected (Rs),${ds.cashSales || 0}\n`;
+      csvContent += `Cash Refunds (Rs),${ds.cashRefunds || 0}\n`;
+      csvContent += `Cash Expenses Deducted (Rs),${ds.cashExpenses || 0}\n`;
+      csvContent += `Cash Taken / Bank Deposits (Rs),${ds.cashTaken || 0}\n`;
+      csvContent += `Closing Cash in Drawer (Rs),${ds.closingDrawerCash || 0}\n`;
+    }
+    if (gstData.periodCashTaken && gstData.periodCashTaken.length > 0) {
+      csvContent += `\n--- ITEMIZED CASH TAKEN / BANK DEPOSITS ---\n`;
+      csvContent += `Date,Purpose,Bank/Recipient,Notes,Recorded By,Amount (Rs)\n`;
+      gstData.periodCashTaken.forEach((w: any) => {
+        csvContent += `${w.withdrawal_date},"${w.purpose || ''}","${w.destination || ''}","${w.notes || ''}","${w.recorded_by_name || 'Staff'}",${w.amount}\n`;
+      });
+    }
+
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
@@ -118,9 +137,36 @@ export const ReportsScreen: React.FC = () => {
   const gstSummary = gstData?.summary || {};
 
   return (
-    <div className="p-6 space-y-6 bg-[#F8F5F0] min-h-[calc(100vh-4rem)]">
+    <div className="p-6 space-y-6 bg-[#F8F5F0] min-h-[calc(100vh-4rem)] print-page">
+      {/* Executive Print Banner (Shown only when printing report) */}
+      <div className="hidden print-only border-b-2 border-[#681C32] pb-3 mb-4">
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="font-serif font-bold text-xl text-[#30262A]">
+              AAVNI ETHNICWEAR — RETAIL, GST &amp; CASH DRAWER REPORT
+            </h1>
+            <p className="text-xs text-[#776C70]">
+              Period: <strong>{activePeriod?.label || range}</strong> ({activePeriod?.startDate}
+              {activePeriod?.startDate !== activePeriod?.endDate ? ` to ${activePeriod?.endDate}` : ''}) • Section:{' '}
+              <strong>
+                {activeReportTab === 'DASHBOARD'
+                  ? 'Executive Sales & Cash Drawer Dashboard'
+                  : activeReportTab === 'GST'
+                    ? 'GST & HSN Tax Register + Cash Taken Summary'
+                    : activeReportTab === 'PROFIT_LOSS'
+                      ? 'Profit & Loss / Valuation'
+                      : 'Expenses, Cash Taken & Net Cash Reconciliation'}
+              </strong>
+            </p>
+          </div>
+          <div className="text-right text-[11px] text-[#776C70] font-mono">
+            Printed: {new Date().toLocaleString('en-IN')}
+          </div>
+        </div>
+      </div>
+
       {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="no-print flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="font-serif font-bold text-2xl text-[#30262A] tracking-wide flex items-center gap-2">
             <span>Retail Analytics, GST & Profit Reports</span>
@@ -165,7 +211,7 @@ export const ReportsScreen: React.FC = () => {
       )}
 
       {/* Date Filter Bar */}
-      <div className="p-3.5 bg-white rounded-2xl border border-[#E9DFE2] shadow-xs flex flex-wrap items-center justify-between gap-3">
+      <div className="no-print p-3.5 bg-white rounded-2xl border border-[#E9DFE2] shadow-xs flex flex-wrap items-center justify-between gap-3">
         {/* Quick Range Pills */}
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {[
@@ -232,12 +278,12 @@ export const ReportsScreen: React.FC = () => {
       </div>
 
       {/* Report Tabs */}
-      <div className="flex border-b border-[#E9DFE2] space-x-4 overflow-x-auto">
+      <div className="no-print flex border-b border-[#E9DFE2] space-x-4 overflow-x-auto">
         {[
           { id: 'DASHBOARD', label: '1. Executive Sales Dashboard' },
           { id: 'GST', label: '2. GST & HSN Tax Register (GSTR Summary)' },
           { id: 'PROFIT_LOSS', label: '3. Profit & Loss / Valuation' },
-          { id: 'EXPENSES', label: range === 'today' ? '4. Today Expense & Net Cash' : `4. ${activePeriod?.label || 'Period'} Expense & Cash` }
+          { id: 'EXPENSES', label: range === 'today' ? '4. Today Expense, Cash Taken & Cash' : `4. ${activePeriod?.label || 'Period'} Expense & Cash Taken` }
         ].map((t) => (
           <button
             key={t.id}
@@ -320,8 +366,13 @@ export const ReportsScreen: React.FC = () => {
               <div className="text-2xl font-bold font-mono text-[#B42332] mt-1">
                 {formatINR(metrics.totalExpenses || 0)}
               </div>
-              <div className="text-[11px] text-[#30262A] font-semibold mt-1">
-                Drawer Cash: <span className="font-mono text-[#28794B]">{formatINR(metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0)}</span>
+              <div className="text-[11px] text-[#30262A] font-semibold mt-1 space-y-0.5">
+                <div>
+                  Cash Taken: <span className="font-mono text-[#681C32]">{formatINR(metrics.cashTaken || 0)}</span>
+                </div>
+                <div>
+                  Drawer Cash: <span className="font-mono text-[#28794B]">{formatINR(metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0)}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -376,12 +427,15 @@ export const ReportsScreen: React.FC = () => {
                   <span>- {range === 'today' ? "Today's Cash Expense" : 'Period Cash Expense'} (Drawer Deducted):</span>
                   <span className="font-mono font-bold">- {formatINR(metrics.cashExpenses || 0)}</span>
                 </div>
+                <div className="flex justify-between text-[#681C32]">
+                  <span>- Cash Taken / Bank Deposit (Drawer → Bank):</span>
+                  <span className="font-mono font-bold">- {formatINR(metrics.cashTaken || 0)}</span>
+                </div>
                 <div className="flex justify-between items-center p-3 rounded-xl bg-[#F6EBF0] text-[#681C32] font-bold">
-                  <span>Total Cash in Drawer (After Expense):</span>
+                  <span>Total Cash in Drawer (After Exp &amp; Taken):</span>
                   <span
-                    className={`font-mono text-base ${
-                      (metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0) < 0 ? 'text-[#B42332]' : 'text-[#681C32]'
-                    }`}
+                    className={`font-mono text-base ${(metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0) < 0 ? 'text-[#B42332]' : 'text-[#681C32]'
+                      }`}
                   >
                     {formatINR(metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0)}
                   </span>
@@ -454,6 +508,40 @@ export const ReportsScreen: React.FC = () => {
                         <td className="p-3 text-right font-mono font-bold text-[#30262A]">
                           {formatINR(inv.grand_total)}
                         </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Cash Taken / Bank Deposits in this Period (Visible on Screen & Print) */}
+          {dashboardData?.periodCashTaken && dashboardData.periodCashTaken.length > 0 && (
+            <div className="bg-white rounded-2xl border border-[#E9DFE2] shadow-xs overflow-hidden">
+              <div className="p-4 bg-[#F8F5F0] border-b border-[#E9DFE2] font-bold text-xs text-[#30262A] flex items-center justify-between">
+                <span>Cash Taken / Bank Deposits in {activePeriod?.label} ({dashboardData.periodCashTaken.length})</span>
+                <span className="font-mono text-[#681C32]">Total: - {formatINR(metrics.cashTaken || 0)}</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-white border-b text-[10px] font-bold text-[#776C70] uppercase">
+                      <th className="p-3">Date</th>
+                      <th className="p-3">Purpose</th>
+                      <th className="p-3">Bank / Taken By</th>
+                      <th className="p-3">Notes</th>
+                      <th className="p-3 text-right">Amount Taken</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E9DFE2]">
+                    {dashboardData.periodCashTaken.map((w: any) => (
+                      <tr key={w.id} className="hover:bg-[#FDFBFA]">
+                        <td className="p-3 font-mono text-[#776C70]">{w.withdrawal_date}</td>
+                        <td className="p-3 font-bold text-[#28794B]">{w.purpose}</td>
+                        <td className="p-3 font-semibold text-[#30262A]">{w.destination || '-'}</td>
+                        <td className="p-3 text-[#776C70]">{w.notes || '-'}</td>
+                        <td className="p-3 text-right font-mono font-bold text-[#681C32]">- {formatINR(w.amount)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -610,6 +698,96 @@ export const ReportsScreen: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Cash Drawer, Cash Taken / Bank Deposit & Tax Reconciliation Summary (Shown on Screen & Print) */}
+          <div className="bg-white rounded-2xl border border-[#E9DFE2] shadow-xs overflow-hidden">
+            <div className="p-4 bg-[#F8F5F0] border-b border-[#E9DFE2] flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-xs text-[#30262A]">
+                  Cash Drawer, Bank Deposit (Cash Taken) &amp; Settlement Summary
+                </h3>
+                <p className="text-[11px] text-[#776C70]">
+                  Reconciliation for {activePeriod?.label} ({activePeriod?.startDate}
+                  {activePeriod?.startDate !== activePeriod?.endDate ? ` → ${activePeriod?.endDate}` : ''})
+                </p>
+              </div>
+              <span className="font-mono font-bold text-xs text-[#681C32]">
+                Drawer Closing: {formatINR(gstData?.drawerSummary?.closingDrawerCash ?? metrics.closingDrawerCash ?? 0)}
+              </span>
+            </div>
+
+            <div className="p-4 grid grid-cols-2 md:grid-cols-6 gap-3 text-xs border-b border-[#E9DFE2]">
+              <div className="p-2.5 rounded-xl bg-[#F8F5F0]">
+                <span className="text-[10px] font-bold uppercase text-[#776C70] block">Opening Drawer</span>
+                <span className="font-mono font-bold text-sm text-[#30262A]">
+                  {formatINR(gstData?.drawerSummary?.openingDrawerCash ?? metrics.openingDrawerCash ?? 0)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#F8F5F0]">
+                <span className="text-[10px] font-bold uppercase text-[#776C70] block">+ Cash Sales</span>
+                <span className="font-mono font-bold text-sm text-[#28794B]">
+                  + {formatINR(gstData?.drawerSummary?.cashSales ?? metrics.cashCollected ?? 0)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#F8F5F0]">
+                <span className="text-[10px] font-bold uppercase text-[#776C70] block">- Cash Refunds</span>
+                <span className="font-mono font-bold text-sm text-[#B42332]">
+                  - {formatINR(gstData?.drawerSummary?.cashRefunds ?? metrics.cashRefunds ?? 0)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#F8F5F0]">
+                <span className="text-[10px] font-bold uppercase text-[#776C70] block">- Cash Expenses</span>
+                <span className="font-mono font-bold text-sm text-[#B42332]">
+                  - {formatINR(gstData?.drawerSummary?.cashExpenses ?? metrics.cashExpenses ?? 0)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#F8F5F0]">
+                <span className="text-[10px] font-bold uppercase text-[#681C32] block">- Cash Taken / Bank</span>
+                <span className="font-mono font-bold text-sm text-[#681C32]">
+                  - {formatINR(gstData?.drawerSummary?.cashTaken ?? metrics.cashTaken ?? 0)}
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#F6EBF0] border border-[#E9DFE2]">
+                <span className="text-[10px] font-bold uppercase text-[#681C32] block">= Closing Drawer</span>
+                <span className="font-mono font-bold text-sm text-[#681C32]">
+                  {formatINR(gstData?.drawerSummary?.closingDrawerCash ?? metrics.closingDrawerCash ?? 0)}
+                </span>
+              </div>
+            </div>
+
+            {gstData?.periodCashTaken && gstData.periodCashTaken.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-white border-b text-[10px] font-bold text-[#776C70] uppercase">
+                      <th className="p-3">Date</th>
+                      <th className="p-3">Purpose</th>
+                      <th className="p-3">Bank / Account / Recipient</th>
+                      <th className="p-3">Notes / Slip Ref</th>
+                      <th className="p-3">Recorded By</th>
+                      <th className="p-3 text-right">Amount Taken</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E9DFE2]">
+                    {gstData.periodCashTaken.map((w: any) => (
+                      <tr key={w.id} className="hover:bg-[#FDFBFA]">
+                        <td className="p-3 font-mono text-[#776C70]">{w.withdrawal_date}</td>
+                        <td className="p-3 font-bold text-[#28794B]">{w.purpose}</td>
+                        <td className="p-3 font-semibold text-[#30262A]">{w.destination || '-'}</td>
+                        <td className="p-3 text-[#776C70]">{w.notes || '-'}</td>
+                        <td className="p-3 text-[#776C70]">{w.recorded_by_name || 'Staff'}</td>
+                        <td className="p-3 text-right font-mono font-bold text-[#681C32]">- {formatINR(w.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-4 text-center text-[11px] text-[#776C70]">
+                No Cash Taken / Bank Deposit entries recorded in {activePeriod?.label}.
+              </div>
+            )}
+          </div>
         </div>
       ) : activeReportTab === 'PROFIT_LOSS' ? (
         /* ================= PROFIT & LOSS AND INVENTORY VALUATION ================= */
@@ -651,6 +829,18 @@ export const ReportsScreen: React.FC = () => {
                 <span>= Net Operating Profit:</span>
                 <span className="font-mono text-base">
                   {formatINR(profitLossData?.netProfit || 0)}
+                </span>
+              </div>
+              <div className="py-2.5 flex justify-between text-[#30262A] bg-[#F8F5F0] px-2 rounded mt-1">
+                <span>Cash Taken / Bank Deposit (Drawer Transfer — Not Expense):</span>
+                <span className="font-mono font-bold text-[#681C32]">
+                  {formatINR(profitLossData?.cashTaken || 0)}
+                </span>
+              </div>
+              <div className="py-2 flex justify-between text-[#776C70] px-2">
+                <span>Closing Cash in Drawer (After Exp &amp; Cash Taken):</span>
+                <span className="font-mono font-bold text-[#30262A]">
+                  {formatINR(profitLossData?.drawerSummary?.closingDrawerCash ?? 0)}
                 </span>
               </div>
             </div>
@@ -730,13 +920,13 @@ export const ReportsScreen: React.FC = () => {
             </div>
             <div className="bg-white p-4 rounded-2xl border border-[#E9DFE2] shadow-xs">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#776C70] block">
-                Total Expenses ({activePeriod?.label})
+                Cash Taken / Bank Deposit
               </span>
-              <div className="text-2xl font-bold font-mono text-[#B42332] mt-1">
-                {formatINR(metrics.totalExpenses || 0)}
+              <div className="text-2xl font-bold font-mono text-[#681C32] mt-1">
+                - {formatINR(metrics.cashTaken || 0)}
               </div>
               <div className="text-[11px] text-[#776C70] mt-1">
-                {metrics.expenseCount || 0} entries logged
+                {metrics.cashTakenCount || 0} drawer transfers • Total Exp: {formatINR(metrics.totalExpenses || 0)}
               </div>
             </div>
             <div className="bg-[#F6EBF0] p-4 rounded-2xl border border-[#E9DFE2] shadow-xs">
@@ -744,65 +934,112 @@ export const ReportsScreen: React.FC = () => {
                 Total Cash in Drawer
               </span>
               <div
-                className={`text-2xl font-bold font-mono mt-1 ${
-                  (metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0) < 0 ? 'text-[#B42332]' : 'text-[#681C32]'
-                }`}
+                className={`text-2xl font-bold font-mono mt-1 ${(metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0) < 0 ? 'text-[#B42332]' : 'text-[#681C32]'
+                  }`}
               >
                 {formatINR(metrics.closingDrawerCash ?? metrics.netCashInHand ?? 0)}
               </div>
               <div className="text-[11px] text-[#776C70] mt-1">
-                Prev + Sales - Refunds - Cash Exp
+                Prev + Sales - Refunds - Exp - Taken
               </div>
             </div>
           </div>
 
-        <div className="bg-white rounded-2xl border border-[#E9DFE2] shadow-xs overflow-hidden">
-          <div className="p-4 bg-[#F8F5F0] border-b border-[#E9DFE2] font-bold text-xs text-[#30262A] flex items-center justify-between">
-            <span>Itemized Expenses ({activePeriod?.label})</span>
-            <span className="text-[11px] text-[#776C70] font-normal">
-              {activePeriod?.startDate} {activePeriod?.startDate !== activePeriod?.endDate && `→ ${activePeriod?.endDate}`}
-            </span>
-          </div>
-          {!dashboardData?.periodExpenses || dashboardData.periodExpenses.length === 0 ? (
-            <div className="p-10 text-center text-xs text-[#776C70]">
-              No expenses recorded for this period.
+          <div className="bg-white rounded-2xl border border-[#E9DFE2] shadow-xs overflow-hidden">
+            <div className="p-4 bg-[#F8F5F0] border-b border-[#E9DFE2] font-bold text-xs text-[#30262A] flex items-center justify-between">
+              <span>Itemized Expenses ({activePeriod?.label})</span>
+              <span className="text-[11px] text-[#776C70] font-normal">
+                {activePeriod?.startDate} {activePeriod?.startDate !== activePeriod?.endDate && `→ ${activePeriod?.endDate}`}
+              </span>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-white border-b text-[10px] font-bold text-[#776C70] uppercase">
-                    <th className="p-3">Date</th>
-                    <th className="p-3">Category</th>
-                    <th className="p-3">Description</th>
-                    <th className="p-3">Mode</th>
-                    <th className="p-3">Recorded By</th>
-                    <th className="p-3 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E9DFE2]">
-                  {dashboardData.periodExpenses.map((e: any) => (
-                    <tr key={e.id} className="hover:bg-[#FDFBFA]">
-                      <td className="p-3 font-mono text-[#776C70]">{e.expense_date}</td>
-                      <td className="p-3">
-                        <span className="font-bold text-[11px] px-2 py-0.5 rounded bg-[#F6EBF0] text-[#681C32]">
-                          {e.category}
-                        </span>
-                      </td>
-                      <td className="p-3 font-medium text-[#30262A]">{e.description || '-'}</td>
-                      <td className="p-3 font-bold uppercase text-[11px]">{e.payment_mode}</td>
-                      <td className="p-3 text-[#776C70]">{e.recorded_by_name || 'Staff'}</td>
-                      <td className="p-3 text-right font-mono font-bold text-[#B42332]">
-                        - {formatINR(e.amount)}
-                      </td>
+            {!dashboardData?.periodExpenses || dashboardData.periodExpenses.length === 0 ? (
+              <div className="p-10 text-center text-xs text-[#776C70]">
+                No expenses recorded for this period.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-white border-b text-[10px] font-bold text-[#776C70] uppercase">
+                      <th className="p-3">Date</th>
+                      <th className="p-3">Category</th>
+                      <th className="p-3">Description</th>
+                      <th className="p-3">Mode</th>
+                      <th className="p-3">Recorded By</th>
+                      <th className="p-3 text-right">Amount</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </thead>
+                  <tbody className="divide-y divide-[#E9DFE2]">
+                    {dashboardData.periodExpenses.map((e: any) => (
+                      <tr key={e.id} className="hover:bg-[#FDFBFA]">
+                        <td className="p-3 font-mono text-[#776C70]">{e.expense_date}</td>
+                        <td className="p-3">
+                          <span className="font-bold text-[11px] px-2 py-0.5 rounded bg-[#F6EBF0] text-[#681C32]">
+                            {e.category}
+                          </span>
+                        </td>
+                        <td className="p-3 font-medium text-[#30262A]">{e.description || '-'}</td>
+                        <td className="p-3 font-bold uppercase text-[11px]">{e.payment_mode}</td>
+                        <td className="p-3 text-[#776C70]">{e.recorded_by_name || 'Staff'}</td>
+                        <td className="p-3 text-right font-mono font-bold text-[#B42332]">
+                          - {formatINR(e.amount)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Itemized Cash Taken / Bank Deposits Table */}
+      <div className="bg-white rounded-2xl border border-[#E9DFE2] shadow-xs overflow-hidden">
+        <div className="p-4 bg-[#F8F5F0] border-b border-[#E9DFE2] font-bold text-xs text-[#30262A] flex items-center justify-between">
+          <span>Itemized Cash Taken / Bank Deposits ({activePeriod?.label})</span>
+          <span className="font-mono text-[#681C32]">
+            Total: - {formatINR(metrics.cashTaken || 0)}
+          </span>
         </div>
+        {!dashboardData?.periodCashTaken || dashboardData.periodCashTaken.length === 0 ? (
+          <div className="p-8 text-center text-xs text-[#776C70]">
+            No Cash Taken / Bank Deposit entries recorded for this period.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-white border-b text-[10px] font-bold text-[#776C70] uppercase">
+                  <th className="p-3">Date</th>
+                  <th className="p-3">Purpose</th>
+                  <th className="p-3">Bank / Account / Recipient</th>
+                  <th className="p-3">Notes / Slip Ref</th>
+                  <th className="p-3">Recorded By</th>
+                  <th className="p-3 text-right">Amount Taken</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E9DFE2]">
+                {dashboardData.periodCashTaken.map((w: any) => (
+                  <tr key={w.id} className="hover:bg-[#FDFBFA]">
+                    <td className="p-3 font-mono text-[#776C70]">{w.withdrawal_date}</td>
+                    <td className="p-3">
+                      <span className="font-bold text-[11px] px-2 py-0.5 rounded bg-emerald-50 text-[#28794B] border border-emerald-200">
+                        {w.purpose}
+                      </span>
+                    </td>
+                    <td className="p-3 font-semibold text-[#30262A]">{w.destination || '-'}</td>
+                    <td className="p-3 text-[#776C70]">{w.notes || '-'}</td>
+                    <td className="p-3 text-[#776C70]">{w.recorded_by_name || 'Staff'}</td>
+                    <td className="p-3 text-right font-mono font-bold text-[#681C32]">
+                      - {formatINR(w.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
+        </div>
       )}
     </div>
   );

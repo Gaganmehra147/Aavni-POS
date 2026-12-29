@@ -3,6 +3,7 @@ import { api } from '../../lib/api';
 import { formatINR, amountInWords } from '../../lib/currency';
 import { formatDeviceDate, formatDeviceTime } from '../../lib/datetime';
 import { X, Printer, Download, Sparkles } from 'lucide-react';
+import { JaiShreeShyamHeader } from './JaiShreeShyamHeader';
 
 interface A4InvoiceModalProps {
   invoiceId: number;
@@ -71,6 +72,7 @@ export const A4InvoiceModal: React.FC<A4InvoiceModalProps> = ({ invoiceId, onClo
         {/* Printable A4 Canvas */}
         <div className="p-8 bg-white overflow-y-auto max-h-[80vh] text-[#30262A]">
           <div className="border border-[#E9DFE2] rounded-xl p-8 relative shadow-xs">
+            <JaiShreeShyamHeader variant="a4" />
             {/* Top Brand Banner */}
             <div className="flex justify-between items-start border-b-2 border-[#681C32] pb-6">
               <div>

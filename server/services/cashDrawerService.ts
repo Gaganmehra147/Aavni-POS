@@ -41,15 +41,25 @@ export async function getCashFlowBetweenDates(startDate: string, endDate: string
     [startDate, endDate]
   );
 
+  const withdrawalsRow = await queryOne<{ total: number }>(
+    `SELECT COALESCE(SUM(w.amount), 0) as total
+     FROM cash_withdrawals w
+     WHERE COALESCE(date(w.withdrawal_date), date(datetime(w.created_at, '+05:30'))) >= date(?)
+       AND COALESCE(date(w.withdrawal_date), date(datetime(w.created_at, '+05:30'))) <= date(?)`,
+    [startDate, endDate]
+  );
+
   const cashSales = Number(salesRow?.total) || 0;
   const cashRefunds = Number(refundsRow?.total) || 0;
   const cashExpenses = Number(expensesRow?.total) || 0;
+  const cashTaken = Number(withdrawalsRow?.total) || 0;
 
   return {
     cashSales: Number(cashSales.toFixed(2)),
     cashRefunds: Number(cashRefunds.toFixed(2)),
     cashExpenses: Number(cashExpenses.toFixed(2)),
-    netChange: Number((cashSales - cashRefunds - cashExpenses).toFixed(2))
+    cashTaken: Number(cashTaken.toFixed(2)),
+    netChange: Number((cashSales - cashRefunds - cashExpenses - cashTaken).toFixed(2))
   };
 }
 
@@ -118,7 +128,18 @@ export async function computeCarryForwardDrawerSummary(startDate: string, endDat
           )
         )?.total || 0;
 
-      openingDrawerCash = baseCash + postSales - postRefunds - postExpenses;
+      const postWithdrawals =
+        (
+          await queryOne<{ total: number }>(
+            `SELECT COALESCE(SUM(w.amount), 0) as total
+             FROM cash_withdrawals w
+             WHERE w.created_at > ?
+               AND COALESCE(date(w.withdrawal_date), date(datetime(w.created_at, '+05:30'))) < date(?)`,
+            [anchor.closed_at, startDate]
+          )
+        )?.total || 0;
+
+      openingDrawerCash = baseCash + postSales - postRefunds - postExpenses - postWithdrawals;
     } else {
       // Anchor session started before startDate and remained open across startDate (e.g. multi-day shift)
       const prevStart = anchor.session_date;
@@ -150,6 +171,7 @@ export async function computeCarryForwardDrawerSummary(startDate: string, endDat
     cashSales: periodFlow.cashSales,
     cashRefunds: periodFlow.cashRefunds,
     cashExpenses: periodFlow.cashExpenses,
+    cashTaken: periodFlow.cashTaken,
     periodNetCash: periodFlow.netChange,
     closingDrawerCash
   };
